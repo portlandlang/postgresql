@@ -9,12 +9,15 @@
 # - plaintext_user:  "trust" without TLS; rejected over TLS
 # - scram_user:      "scram-sha-256"
 # - tls_user:        "trust" over TLS; rejected without
+#
+# And read_only_user, trusted, whose sessions are read-only by default.
 class Roles
   CERT_USER      = 'cert_user'
   MD5_USER       = 'md5_user'
   PASSWORD       = 'swordfish'
   PASSWORD_USER  = 'password_user'
   PLAINTEXT_USER = 'plaintext_user'
+  READ_ONLY_USER = 'read_only_user'
   SCRAM_USER     = 'scram_user'
   TLS_USER       = 'tls_user'
 
@@ -32,6 +35,7 @@ class Roles
     def password       = PASSWORD
     def password_user  = PASSWORD_USER
     def plaintext_user = PLAINTEXT_USER
+    def read_only_user = READ_ONLY_USER
     def scram_user     = SCRAM_USER
     def tls_user       = TLS_USER
   end
@@ -61,6 +65,8 @@ class Roles
     <<~SQL
       create role #{CERT_USER} login;
       create role #{PLAINTEXT_USER} login;
+      create role #{READ_ONLY_USER} login;
+      alter role #{READ_ONLY_USER} set default_transaction_read_only = on;
       create role #{TLS_USER} login;
       create role #{PASSWORD_USER} login password '#{PASSWORD}';
       create role #{SCRAM_USER} login password '#{PASSWORD}';

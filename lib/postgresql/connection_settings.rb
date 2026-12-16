@@ -20,6 +20,7 @@ module PostgreSQL
     :sslnegotiation,
     :sslrootcert,
     :sslsni,
+    :target_session_attrs,
     :user
   )
 
@@ -49,14 +50,19 @@ module PostgreSQL
       sslnegotiation: nil,
       sslrootcert: nil,
       sslsni: nil,
+      target_session_attrs: nil,
       user: nil
     }.freeze
 
     # Options are the members: application_name, channel_binding,
     # connect_timeout, database, host, max_protocol_version,
     # min_protocol_version, passfile, password, port, service, servicefile,
-    # sslcert, sslkey, sslmode, sslnegotiation, sslrootcert, sslsni, user.
-    # Unknown options raise ArgumentError.
+    # sslcert, sslkey, sslmode, sslnegotiation, sslrootcert, sslsni,
+    # target_session_attrs, user. Unknown options raise ArgumentError.
+    #
+    # host and port can be comma-separated lists, of servers to try in
+    # order, as in libpq. A port list has one port for each host, or one for
+    # all of them.
     #
     # channel_binding is libpq's: "prefer" (the default) binds SCRAM
     # authentication to the TLS connection when it can, "require" fails when
@@ -96,12 +102,16 @@ module PostgreSQL
     # sslsni is "1" (or true) to send the host name with SNI, as libpq does by
     # default, or "0" (or false) not to. It's never sent for an IP address.
     #
+    # target_session_attrs is the kind of session to accept, "any" by
+    # default; see TargetSessionAttrs. A server whose session isn't is passed
+    # over for the next.
+    #
     # As in libpq, options win over the URL, which wins over the service,
     # which wins over environment variables (PGHOST, PGPORT, PGUSER,
     # PGPASSWORD, PGDATABASE, PGAPPNAME, PGCHANNELBINDING, PGCONNECT_TIMEOUT,
     # PGMAXPROTOCOLVERSION, PGMINPROTOCOLVERSION, PGPASSFILE, PGSERVICE,
     # PGSERVICEFILE, PGSSLCERT, PGSSLKEY, PGSSLMODE, PGSSLNEGOTIATION,
-    # PGSSLROOTCERT, PGSSLSNI). Pass an environment other than ENV to read
+    # PGSSLROOTCERT, PGSSLSNI, PGTARGETSESSIONATTRS). Pass an environment other than ENV to read
     # them, USER, HOME and PGSYSCONFDIR from elsewhere.
     def initialize(environment: ENV, url: nil, **options)
       environment = ConnectionEnvironment.new(environment)
@@ -152,6 +162,7 @@ module PostgreSQL
       {
         connect_timeout: time_limit(settings[:connect_timeout]),
         passfile: settings[:passfile] || environment.home_file('.pgpass'),
+        target_session_attrs: TargetSessionAttrs.new(settings[:target_session_attrs]).value,
         **identity(settings, environment),
         **server_settings(settings),
         **SSLOptions.new(settings, environment:).to_h

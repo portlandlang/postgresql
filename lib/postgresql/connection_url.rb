@@ -26,6 +26,7 @@ module PostgreSQL
       sslnegotiation
       sslrootcert
       sslsni
+      target_session_attrs
     ].freeze
     SCHEMES = %w[postgres postgresql].freeze
 

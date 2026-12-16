@@ -67,6 +67,6 @@ RSpec.describe PostgreSQL::ConnectionSettings do
 
   it 'rejects settings it does not support' do
     expect { settings(service: 'pooled', servicefile: File.join(services, 'unsupported.conf')) }
-      .to raise_error(ArgumentError, /unsupported setting "target_session_attrs" in service file/)
+      .to raise_error(ArgumentError, /unsupported setting "keepalives" in service file/)
   end
 end
