@@ -80,6 +80,6 @@ module PostgreSQL
       nil
     end
 
-    def system_roots? = settings.sslrootcert == ConnectionSettings::SYSTEM_ROOTS
+    def system_roots? = settings.sslrootcert == SSLOptions::SYSTEM_ROOTS
   end
 end

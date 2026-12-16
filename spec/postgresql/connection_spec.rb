@@ -483,6 +483,35 @@ RSpec.describe PostgreSQL::Connection, :server do
       it 'asks for the postgresql ALPN protocol, like libpq' do
         expect(handshake.alpn_protocols).to eq(['postgresql'])
       end
+
+      it 'asks with an SSLRequest first by default' do
+        expect(handshake).not_to be_direct
+      end
+
+      it 'starts TLS straight away when sslnegotiation is direct' do
+        expect(handshake(sslnegotiation: 'direct', sslmode: 'require')).to be_direct
+      end
+    end
+
+    describe 'direct TLS' do
+      def direct_options(**) = server_options(sslnegotiation: 'direct', sslmode: 'verify-full', **)
+
+      it 'connects to the server with TLS from the start' do
+        connection = described_class.new(**direct_options)
+
+        expect(connection.query('select ssl from pg_stat_ssl where pid = pg_backend_pid()').rows).to eq([['t']])
+      ensure
+        connection&.close
+      end
+
+      it "raises SSLError, in libpq's words, when the server doesn't agree to the postgresql ALPN protocol" do
+        recording = TLSRecordingServer.new(server.certificates, alpn: false)
+
+        expect { described_class.new(**direct_options(port: recording.port, sslmode: 'require', connect_timeout: 2)) }
+          .to raise_error(PostgreSQL::SSLError, /without ALPN protocol negotiation/)
+      ensure
+        recording&.stop
+      end
     end
 
     # What the client sends after a server without TLS refuses it: the

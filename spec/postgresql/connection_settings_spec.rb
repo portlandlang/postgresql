@@ -349,6 +349,43 @@ RSpec.describe PostgreSQL::ConnectionSettings do
     end
   end
 
+  describe 'sslnegotiation' do
+    let(:environment) { { 'USER' => 'alice' } }
+
+    it 'asks with an SSLRequest ("postgres") by default, like libpq' do
+      expect(described_class.new(environment:).sslnegotiation).to eq('postgres')
+    end
+
+    it 'takes "direct" as a keyword option' do
+      settings = described_class.new(environment:, sslnegotiation: 'direct', sslmode: 'require')
+
+      expect(settings.sslnegotiation).to eq('direct')
+    end
+
+    it 'reads the sslnegotiation URL parameter' do
+      url = 'postgresql://db.example.com/shop?sslnegotiation=direct&sslmode=require'
+
+      expect(described_class.new(environment:, url:).sslnegotiation).to eq('direct')
+    end
+
+    it 'reads PGSSLNEGOTIATION' do
+      variables = { 'PGSSLNEGOTIATION' => 'direct', 'PGSSLMODE' => 'require' }
+
+      expect(described_class.new(environment: environment.merge(variables)).sslnegotiation).to eq('direct')
+    end
+
+    it 'rejects other values' do
+      expect { described_class.new(environment:, sslnegotiation: 'sideways') }
+        .to raise_error(ArgumentError, 'invalid sslnegotiation value: "sideways"')
+    end
+
+    it "rejects direct with an sslmode that could fall back to no TLS, in libpq's words" do
+      expect { described_class.new(environment:, sslnegotiation: 'direct') }
+        .to raise_error(ArgumentError, 'weak sslmode "prefer" may not be used with sslnegotiation=direct ' \
+                                       '(use "require", "verify-ca", or "verify-full")')
+    end
+  end
+
   describe '#startup_parameters' do
     it 'lists the parameters that have values' do
       settings = described_class.new(user: 'alice', database: 'shop')

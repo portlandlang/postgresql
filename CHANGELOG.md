@@ -21,4 +21,5 @@
 - Add the `sslcert` and `sslkey` settings, a client certificate and its key, `~/.postgresql/postgresql.crt` and `postgresql.key` by default. The key file must be readable by its owner only, as libpq insists.
 - Add the `sslsni` setting: the host name goes in SNI unless it's `0` (or `false`), or an IP address.
 - Every TLS setting is a keyword option, a URL parameter, and an environment variable (`PGSSLMODE`, `PGSSLROOTCERT`, `PGSSLCERT`, `PGSSLKEY`, `PGSSLSNI`). TLS failures raise `PostgreSQL::SSLError`, a `ConnectionError`.
+- Add the `sslnegotiation` setting (keyword option, URL parameter or `PGSSLNEGOTIATION`): `postgres`, the default, asks for TLS with an `SSLRequest` first; `direct` starts TLS straight away, saving a round trip. As in libpq, `direct` needs `sslmode` `require` or stronger, and the server must agree to the `postgresql` ALPN protocol.
 - A connection the server resets, or that otherwise breaks, raises `PostgreSQL::ConnectionError` in libpq's words, not the socket's own error.
