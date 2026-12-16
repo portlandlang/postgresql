@@ -46,6 +46,12 @@ RSpec.describe PostgreSQL::Protocol::Reader do
     end
   end
 
+  it 'reads a protocol 3.2 startup, with a longer backend key' do
+    keys = read_until_ready('protocol_3_2').grep(PostgreSQL::Protocol::Backend::BackendKeyData)
+
+    expect(keys).to match([have_attributes(secret_key: have_attributes(bytesize: 32))])
+  end
+
   it 'returns nil at the end of the stream' do
     expect(read_messages(File::NULL, count: 1)).to eq([nil])
   end
