@@ -4,5 +4,6 @@ require_relative 'postgresql/version'
 
 module PostgreSQL
   class Error < StandardError; end
-  # Your code goes here...
 end
+
+require_relative 'postgresql/protocol'
