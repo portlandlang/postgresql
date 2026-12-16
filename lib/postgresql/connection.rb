@@ -4,9 +4,6 @@ module PostgreSQL
   # A connection to a PostgreSQL server. It connects and finishes startup
   # when created. Close it when done.
   class Connection
-    # The server process serving this connection.
-    attr_reader :process_id
-
     attr_reader :settings
 
     # Takes a postgresql:// URL, keyword options (see ConnectionSettings), or
@@ -14,6 +11,16 @@ module PostgreSQL
     def initialize(url = nil, **)
       @settings = ConnectionSettings.new(url:, **)
       connect
+    end
+
+    # Asks the server to cancel the query this connection is running, if
+    # any, from another thread or fiber. It goes on a new connection, so
+    # this one stays free for the query, which raises QueryCanceled if the
+    # server cancels it in time. With no query running, nothing happens.
+    def cancel
+      raise ConnectionError, 'the server sent no key to cancel queries with' unless @backend_key_data
+
+      Connector.new(settings).cancel(@backend_key_data, tls: ssl?)
     end
 
     def close = @channel.close
@@ -59,6 +66,9 @@ module PostgreSQL
     # ServerError if the server can't prepare it.
     def prepare(sql) = @session.prepare(sql)
 
+    # The server process serving this connection.
+    def process_id = @backend_key_data&.process_id
+
     # Runs sql and returns a Result. Raises ServerError if the server reports
     # an error, after which the connection is still usable.
     #
@@ -82,7 +92,7 @@ module PostgreSQL
     def connect
       connector = Connector.new(settings).connect
       @channel = connector.channel
-      @process_id = connector.process_id
+      @backend_key_data = connector.backend_key_data
       @session = Session.new(@channel, transaction_status: connector.transaction_status)
     end
   end

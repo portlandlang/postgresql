@@ -36,6 +36,25 @@ RSpec.describe PostgreSQL::Connection, :server do
       expect(rows).to eq([{ 'one' => '1' }])
     end
 
+    # Runs a long query in one task, cancels it from another, and returns
+    # what the query raised.
+    def cancel_from_another_task(connection)
+      Async do |task|
+        query = task.async { connection.query('select pg_sleep(10)') }
+        sleep 0.5
+        connection.cancel
+        query.wait
+      rescue PostgreSQL::ServerError => error
+        error
+      end.wait
+    end
+
+    it 'cancels a query from another task' do
+      error = PostgreSQL.connect(**server_options) { cancel_from_another_task(it) }
+
+      expect(error).to be_a(PostgreSQL::QueryCanceled)
+    end
+
     it 'fetches rows in batches' do
       sql = 'select n from generate_series(1, $1::integer) as n'
       rows = Async { PostgreSQL.connect(**server_options) { it.each_row(sql, 5, batch_size: 2).to_a } }.wait
