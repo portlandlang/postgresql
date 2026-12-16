@@ -66,9 +66,16 @@ module PostgreSQL
       Protocol::Frontend::PasswordMessage.new(password: "md5#{md5_hex(inner + salt)}")
     end
 
-    # libpq's wording: "fe_sendauth: no password supplied".
+    # The password given, or else the one in the password file. libpq's
+    # wording without either: "fe_sendauth: no password supplied".
     def password
-      settings.password || raise(ConnectionError, "connection to #{settings.address} failed: no password supplied")
+      settings.password || password_from_file ||
+        raise(ConnectionError, "connection to #{settings.address} failed: no password supplied")
+    end
+
+    def password_from_file
+      PasswordFile.new(settings.passfile).password_for(host: settings.host, port: settings.port,
+                                                       database: settings.database, user: settings.user)
     end
 
     def scram = @scram || raise(ProtocolError, 'SASL step before SASL authentication started')

@@ -15,8 +15,11 @@ module PostgreSQL
       host
       max_protocol_version
       min_protocol_version
+      passfile
       password
       port
+      service
+      servicefile
       sslcert
       sslkey
       sslmode
