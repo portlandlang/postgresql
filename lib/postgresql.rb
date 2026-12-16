@@ -10,6 +10,8 @@ require_relative 'postgresql/result'
 require_relative 'postgresql/query_response'
 require_relative 'postgresql/connection_settings'
 require_relative 'postgresql/deadline'
+require_relative 'postgresql/channel'
+require_relative 'postgresql/authenticator'
 require_relative 'postgresql/socket_opener'
 require_relative 'postgresql/connection'
 

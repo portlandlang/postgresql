@@ -6,10 +6,10 @@
 # The bytes psql sends go to spec/fixtures/sessions/<name>/frontend.bin, and
 # the bytes the server sends back go to backend.bin.
 #
-# Rerun it to re-record every session. Needs PostgreSQL 18+ (psql, initdb,
-# pg_ctl, postgres) on the PATH.
+# Rerun it to re-record every session, or name the sessions to re-record.
+# Needs PostgreSQL 18+ (psql, initdb, pg_ctl, postgres) on the PATH.
 #
-# Usage: script/record-sessions
+# Usage: script/record-sessions [name ...]
 
 require 'fileutils'
 require 'socket'
@@ -17,6 +17,7 @@ require_relative '../spec/support/throwaway_server'
 
 # Session name => SQL that psql sends as one simple query.
 SESSIONS = {
+  'cleartext_password' => 'select 1',
   'command' => 'create temporary table things (id integer)',
   'empty_query' => ';',
   'error' => 'select 1 / 0',
@@ -25,6 +26,10 @@ SESSIONS = {
   'rows' => "select * from (values (1, 'one'), (2, null)) as numbers(number, name)",
   'simple_query' => 'select 1 as one'
 }.freeze
+
+# Sessions where psql logs in as the throwaway server's password_user, with
+# its password, instead of as the trusted postgres role.
+PASSWORD_SESSIONS = %w[cleartext_password].freeze
 
 FIXTURES = File.expand_path('../spec/fixtures/sessions', __dir__)
 
@@ -54,29 +59,43 @@ def start_proxy(listener:, server:, destination:)
   end
 end
 
-def run_psql(port:, server:, sql:)
-  connection = "host=127.0.0.1 port=#{port} user=#{server.user} dbname=#{server.database} " \
-               'sslmode=disable gssencmode=disable'
-  # psql exits non-zero when the server reports an error, which some sessions record on purpose.
-  system('psql', '--no-psqlrc', '--quiet', connection, '--command', sql, out: File::NULL, err: File::NULL)
+# The user and password psql logs in with for the session.
+def login(name:, server:)
+  return { user: server.password_user, password: server.password } if PASSWORD_SESSIONS.include?(name)
+
+  { user: server.user, password: nil }
 end
 
-def record(name:, sql:, server:)
+def run_psql(name:, port:, server:)
+  login = login(name:, server:)
+  connection = "host=127.0.0.1 port=#{port} user=#{login[:user]} dbname=#{server.database} " \
+               'sslmode=disable gssencmode=disable'
+  environment = { 'PGPASSWORD' => login[:password] }
+  command = ['psql', '--no-psqlrc', '--quiet', connection, '--command', SESSIONS.fetch(name)]
+  # psql exits non-zero when the server reports an error, which some sessions record on purpose.
+  system(environment, *command, out: File::NULL, err: File::NULL)
+end
+
+def record(name:, server:)
   destination = File.join(FIXTURES, name)
   FileUtils.mkdir_p(destination)
 
   listener = TCPServer.new('127.0.0.1', 0)
   proxy = start_proxy(listener:, server:, destination:)
-  run_psql(port: listener.addr[1], server:, sql:)
+  run_psql(name:, port: listener.addr[1], server:)
   proxy.join(5) || abort("#{name}: proxy did not finish")
   listener.close
 
   puts "Recorded #{name}"
 end
 
+names = ARGV.empty? ? SESSIONS.keys : ARGV
+unknown = names - SESSIONS.keys
+abort("Unknown sessions: #{unknown.join(', ')}") if unknown.any?
+
 server = ThrowawayServer.new.start
 begin
-  SESSIONS.each { |name, sql| record(name:, sql:, server:) }
+  names.each { record(name: it, server:) }
 ensure
   server.stop
 end

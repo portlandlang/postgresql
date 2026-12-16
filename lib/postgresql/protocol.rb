@@ -11,6 +11,7 @@ module PostgreSQL
   end
 end
 
+require_relative 'protocol/backend/authentication_cleartext_password'
 require_relative 'protocol/backend/authentication_ok'
 require_relative 'protocol/backend/backend_key_data'
 require_relative 'protocol/backend/command_complete'
@@ -27,6 +28,7 @@ require_relative 'protocol/error_fields'
 require_relative 'protocol/payload'
 require_relative 'protocol/reader'
 require_relative 'protocol/writer'
+require_relative 'protocol/frontend/password_message'
 require_relative 'protocol/frontend/query'
 require_relative 'protocol/frontend/startup_message'
 require_relative 'protocol/frontend/terminate'

@@ -20,6 +20,24 @@ RSpec.describe ThrowawayServer do
     expect { TCPSocket.new(server.host, server.port) }.to raise_error(Errno::ECONNREFUSED)
   end
 
+  describe 'password_user' do
+    def psql_as_password_user(password)
+      environment = { 'PGPASSWORD' => password }
+      connection = "host=#{server.host} port=#{server.port} user=#{server.password_user} dbname=#{server.database}"
+      system(environment, 'psql', '--no-psqlrc', connection, '--command', 'select 1', out: File::NULL, err: File::NULL)
+    end
+
+    before { server.start }
+
+    it 'logs in with the password' do
+      expect(psql_as_password_user(server.password)).to be(true)
+    end
+
+    it 'cannot log in with another password' do
+      expect(psql_as_password_user('wrong')).to be(false)
+    end
+  end
+
   it 'removes its directory once stopped' do
     server.start
     directory = server.directory

@@ -79,9 +79,11 @@ module PostgreSQL
 
       def authentication(payload)
         request = payload.int32
-        return Backend::AuthenticationOk.new if request.zero?
-
-        raise ProtocolError, "unsupported authentication request: #{request}"
+        case request
+        when 0 then Backend::AuthenticationOk.new
+        when 3 then Backend::AuthenticationCleartextPassword.new
+        else raise ProtocolError, "unsupported authentication request: #{request}"
+        end
       end
 
       # The secret key is 4 bytes in protocol 3.0, and up to 256 in 3.2.
