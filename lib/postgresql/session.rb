@@ -20,6 +20,18 @@ module PostgreSQL
       nil
     end
 
+    # See Connection#each_row. Runs sql, or the prepared statement named
+    # statement if there's no sql.
+    def each_row(params, batch_size:, sql: nil, statement: '', &)
+      raise ArgumentError, "batch_size must be 1 or more, not #{batch_size}" unless batch_size.positive?
+
+      parse = Protocol::Frontend::Parse.new(sql: outgoing.convert(sql)) if sql
+      write(*parse,
+            Protocol::Frontend::Bind.new(statement:, values: outgoing.parameters(params)),
+            Protocol::Frontend::Describe.new(target: :portal))
+      fetch(batch_size, &)
+    end
+
     # See Connection#prepare.
     def prepare(sql)
       name = next_statement_name
@@ -51,6 +63,15 @@ module PostgreSQL
 
     def encoding = @channel.encoding
 
+    # Runs the bound portal a batch at a time, yielding each row. Syncs
+    # however it ends, even by an error or the block leaving early, so the
+    # connection's ready for more.
+    def fetch(batch_size, &)
+      Portal.new(@channel, batch_size:, encoding:).each_row(&)
+    ensure
+      sync unless @channel.closed?
+    end
+
     # Converts queries and parameters to the client encoding, as it is now.
     def outgoing = OutgoingText.new(encoding)
 
@@ -67,6 +88,16 @@ module PostgreSQL
        Protocol::Frontend::Describe.new(target: :portal),
        Protocol::Frontend::Execute.new,
        Protocol::Frontend::Sync.new]
+    end
+
+    # Ends the extended query messages and reads up to ReadyForQuery,
+    # skipping whatever's left of the portal's rows. Raises an error the
+    # server reports there.
+    def sync
+      write(Protocol::Frontend::Sync.new)
+      response = QueryResponse.new(encoding:)
+      read_until_ready { response.fail(it.fields) if it.is_a?(Protocol::Backend::ErrorResponse) }
+      response.result
     end
 
     def write(*messages)

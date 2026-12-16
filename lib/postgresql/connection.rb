@@ -20,6 +20,16 @@ module PostgreSQL
 
     def closed? = @channel.closed?
 
+    # Runs sql, like #query, but yields each row as a Hash by column name as
+    # it's fetched, batch_size rows at a time, so all of them needn't fit in
+    # memory. Without a block, returns an Enumerator. Leaving the block
+    # early is fine.
+    def each_row(sql, *params, batch_size: 1000, &)
+      return enum_for(:each_row, sql, *params, batch_size:) unless block_given?
+
+      @session.each_row(params, batch_size:, sql:, &)
+    end
+
     # The Ruby Encoding for the server's client_encoding: what text comes
     # back in, and what queries are converted to.
     def encoding = @channel.encoding

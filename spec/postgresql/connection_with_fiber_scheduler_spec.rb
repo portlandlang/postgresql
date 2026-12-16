@@ -35,5 +35,12 @@ RSpec.describe PostgreSQL::Connection, :server do
 
       expect(rows).to eq([{ 'one' => '1' }])
     end
+
+    it 'fetches rows in batches' do
+      sql = 'select n from generate_series(1, $1::integer) as n'
+      rows = Async { PostgreSQL.connect(**server_options) { it.each_row(sql, 5, batch_size: 2).to_a } }.wait
+
+      expect(rows.size).to eq(5)
+    end
   end
 end
