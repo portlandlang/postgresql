@@ -5,9 +5,18 @@
 module ServerHelpers
   def server = RSpec.configuration.throwaway_server
 
-  # Connection options for the throwaway server, with any overrides.
+  # Connection options for the throwaway server, with any overrides. Its
+  # certificate authority stands in for ~/.postgresql/root.crt, so a
+  # developer's own doesn't change what specs do.
   def server_options(**overrides)
-    { host: server.host, port: server.port, user: server.user, database: server.database, **overrides }
+    {
+      host: server.host,
+      port: server.port,
+      user: server.user,
+      database: server.database,
+      sslrootcert: server.certificates.authority_path,
+      **overrides
+    }
   end
 
   def server_url = "postgresql://#{server.user}@#{server.host}:#{server.port}/#{server.database}"

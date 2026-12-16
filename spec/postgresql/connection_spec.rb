@@ -309,6 +309,62 @@ RSpec.describe PostgreSQL::Connection, :server do
       refusing&.stop
     end
 
+    describe 'checking the server certificate' do
+      def connect(**) = described_class.new(**server_options(**))
+
+      let(:missing_file) { File.join(server.directory, 'missing.crt') }
+
+      it 'checks the certificate and host name with verify-full' do
+        connection = connect(sslmode: 'verify-full')
+
+        expect(connection.ssl?).to be(true)
+      ensure
+        connection&.close
+      end
+
+      it 'raises a ConnectionError with verify-full when the certificate is for another host' do
+        expect { connect(host: 'localhost', sslmode: 'verify-full') }
+          .to raise_error(PostgreSQL::ConnectionError,
+                          /server certificate for "127\.0\.0\.1" does not match host name "localhost"/)
+      end
+
+      it 'checks the certificate but not the host name with verify-ca' do
+        connection = connect(host: 'localhost', sslmode: 'verify-ca')
+
+        expect(connection.ssl?).to be(true)
+      ensure
+        connection&.close
+      end
+
+      it 'raises a ConnectionError when an authority in sslrootcert did not sign the certificate' do
+        expect { connect(sslmode: 'verify-ca', sslrootcert: server.certificates.unrelated_authority_path) }
+          .to raise_error(PostgreSQL::ConnectionError, /certificate verify failed/)
+      end
+
+      it 'raises a ConnectionError when verifying without an sslrootcert file, in words like libpq\'s' do
+        expect { connect(sslmode: 'verify-ca', sslrootcert: missing_file) }
+          .to raise_error(PostgreSQL::ConnectionError, /root certificate file "#{missing_file}" does not exist/)
+      end
+
+      it 'checks the certificate with require when the sslrootcert file exists, like libpq' do
+        expect { connect(sslmode: 'require', sslrootcert: server.certificates.unrelated_authority_path) }
+          .to raise_error(PostgreSQL::ConnectionError, /certificate verify failed/)
+      end
+
+      it 'does not check the certificate with require when there is no sslrootcert file' do
+        connection = connect(sslmode: 'require', sslrootcert: missing_file)
+
+        expect(connection.ssl?).to be(true)
+      ensure
+        connection&.close
+      end
+
+      it "checks the certificate with the system's roots when sslrootcert is system" do
+        expect { connect(sslrootcert: 'system') }
+          .to raise_error(PostgreSQL::ConnectionError, /certificate verify failed/)
+      end
+    end
+
     # What the client sends after a server without TLS refuses it: the
     # protocol version from its StartupMessage, or nil.
     def protocol_version_after_refusal(sslmode)
