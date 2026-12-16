@@ -88,21 +88,23 @@ module PostgreSQL
     # Startup must finish by the deadline. The socket's timeout is reset to
     # what's left before each message, then cleared.
     def start(deadline)
+      authenticator = Authenticator.new(settings)
       @channel.timeout = deadline.remaining
       @channel.write(Protocol::Frontend::StartupMessage.new(parameters: settings.startup_parameters))
       until (message = @channel.read_message).is_a?(Protocol::Backend::ReadyForQuery)
-        startup_message(message)
+        startup_message(message, authenticator)
         @channel.timeout = deadline.remaining
       end
       @channel.timeout = nil
       @transaction_status = message.transaction_status
     end
 
-    def startup_message(message)
+    def startup_message(message, authenticator)
       case message
-      when Protocol::Backend::AuthenticationOk then nil
-      when Protocol::Backend::BackendKeyData   then @process_id = message.process_id
-      when Protocol::Backend::ErrorResponse    then raise ServerError.for(message.fields)
+      when Protocol::Backend::AuthenticationCleartextPassword then @channel.write(authenticator.response_to(message))
+      when Protocol::Backend::AuthenticationOk                then nil
+      when Protocol::Backend::BackendKeyData                  then @process_id = message.process_id
+      when Protocol::Backend::ErrorResponse                   then raise ServerError.for(message.fields)
       else raise ProtocolError, "unexpected #{message.class.name} during startup"
       end
     end

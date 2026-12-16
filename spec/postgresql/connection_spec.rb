@@ -201,6 +201,36 @@ RSpec.describe PostgreSQL::Connection, :server do
     end
   end
 
+  describe 'cleartext password authentication' do
+    def password_options(**) = server_options(user: server.password_user, **)
+
+    it 'logs in with the password' do
+      connection = described_class.new(**password_options(password: server.password))
+
+      expect(connection.query('select current_user').rows).to eq([[server.password_user]])
+    ensure
+      connection&.close
+    end
+
+    it 'logs in with the password over a Unix socket' do
+      connection = described_class.new(**password_options(host: server.socket_directory, password: server.password))
+
+      expect(connection.transaction_status).to eq(:idle)
+    ensure
+      connection&.close
+    end
+
+    it 'raises InvalidPassword for the wrong password' do
+      expect { described_class.new(**password_options(password: 'wrong')) }
+        .to raise_error(PostgreSQL::InvalidPassword, /password authentication failed/)
+    end
+
+    it 'raises a ConnectionError without a password' do
+      expect { described_class.new(**password_options, environment: { 'USER' => 'alice' }) }
+        .to raise_error(PostgreSQL::ConnectionError, /no password supplied/)
+    end
+  end
+
   it 'connects over a Unix socket' do
     connection = described_class.new(**server_options(host: server.socket_directory))
 
