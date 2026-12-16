@@ -43,19 +43,15 @@ module PostgreSQL
       description.statement(name:, session: self)
     end
 
-    # See Connection#query.
+    # See Connection#query. sql can also be a PreparedStatement.
     def query(sql, params)
-      if params.empty?
+      if params.empty? && sql.is_a?(String)
         write(Protocol::Frontend::Query.new(sql: outgoing.convert(sql)))
       else
-        write(Protocol::Frontend::Parse.new(sql: outgoing.convert(sql)), *run_messages('', params))
+        pipeline = Pipeline.new(outgoing)
+        pipeline.query(sql, *params)
+        write(*pipeline.messages, Protocol::Frontend::Sync.new)
       end
-      read_response
-    end
-
-    # Runs the prepared statement named name with params.
-    def query_prepared(name, params)
-      write(*run_messages(name, params))
       read_response
     end
 
@@ -79,15 +75,6 @@ module PostgreSQL
     def next_statement_name
       @statement_count += 1
       "postgresql_ruby_#{@statement_count}"
-    end
-
-    # The messages that run the statement named statement, once, with
-    # params, through the unnamed portal.
-    def run_messages(statement, params)
-      [Protocol::Frontend::Bind.new(statement:, values: outgoing.parameters(params)),
-       Protocol::Frontend::Describe.new(target: :portal),
-       Protocol::Frontend::Execute.new,
-       Protocol::Frontend::Sync.new]
     end
 
     # Ends the extended query messages and reads up to ReadyForQuery,
