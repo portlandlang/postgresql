@@ -57,6 +57,11 @@ module PostgreSQL
       @session.each_row(params, batch_size:, sql:, &)
     end
 
+    # text with single quotes doubled, to put between single quotes in SQL.
+    # Backslashes are doubled too if the server's
+    # standard_conforming_strings is off. See Quoting.
+    def escape_string(text) = quoting.escape_string(text)
+
     # The Ruby Encoding for the server's client_encoding: what text comes
     # back in, and what queries are converted to.
     def encoding = @channel.encoding
@@ -88,6 +93,15 @@ module PostgreSQL
 
     # The server process serving this connection.
     def process_id = @backend_key_data&.process_id
+
+    # name as a quoted SQL identifier, for a table or column name that
+    # parameters can't stand in for. An Array is a qualified name. See
+    # Quoting.
+    def quote_identifier(name) = quoting.quote_identifier(name)
+
+    # text as a quoted SQL literal. Bound parameters are better, where they
+    # can go. See Quoting.
+    def quote_literal(text) = quoting.quote_literal(text)
 
     # The protocol version in use, "3.0" or "3.2". See
     # ConnectionSettings's max_protocol_version.
@@ -121,6 +135,13 @@ module PostgreSQL
     end
 
     private
+
+    # Quoting for the client encoding and standard_conforming_strings as
+    # they are now.
+    def quoting
+      standard_conforming_strings = parameters['standard_conforming_strings'] != 'off'
+      Quoting.new(encoding:, standard_conforming_strings:)
+    end
 
     # Connects as the settings say. See Connector.
     def connect
