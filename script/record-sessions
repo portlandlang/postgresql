@@ -17,13 +17,13 @@ require_relative '../spec/support/throwaway_server'
 
 # Session name => SQL that psql sends as one simple query.
 SESSIONS = {
-  'command'             => 'create temporary table things (id integer)',
-  'empty_query'         => ';',
-  'error'               => 'select 1 / 0',
+  'command' => 'create temporary table things (id integer)',
+  'empty_query' => ';',
+  'error' => 'select 1 / 0',
   'multiple_statements' => 'select 1; select 2',
-  'notice'              => "do $$ begin raise notice 'hello'; end $$",
-  'rows'                => "select * from (values (1, 'one'), (2, null)) as numbers(number, name)",
-  'simple_query'        => 'select 1 as one'
+  'notice' => "do $$ begin raise notice 'hello'; end $$",
+  'rows' => "select * from (values (1, 'one'), (2, null)) as numbers(number, name)",
+  'simple_query' => 'select 1 as one'
 }.freeze
 
 FIXTURES = File.expand_path('../spec/fixtures/sessions', __dir__)
@@ -40,12 +40,10 @@ def relay(from:, to:, path:)
   end
 end
 
-def record(name:, sql:, server:)
-  destination = File.join(FIXTURES, name)
-  FileUtils.mkdir_p(destination)
-
-  listener = TCPServer.new('127.0.0.1', 0)
-  proxy = Thread.new do
+# Accepts one connection on listener and relays it to the server, recording
+# each direction into destination.
+def start_proxy(listener:, server:, destination:)
+  Thread.new do
     client = listener.accept
     upstream = TCPSocket.new(server.host, server.port)
     relays = [
@@ -54,11 +52,22 @@ def record(name:, sql:, server:)
     ]
     relays.each(&:join)
   end
+end
 
-  connection = "host=127.0.0.1 port=#{listener.addr[1]} user=#{server.user} dbname=#{server.database} " \
+def run_psql(port:, server:, sql:)
+  connection = "host=127.0.0.1 port=#{port} user=#{server.user} dbname=#{server.database} " \
                'sslmode=disable gssencmode=disable'
   # psql exits non-zero when the server reports an error, which some sessions record on purpose.
   system('psql', '--no-psqlrc', '--quiet', connection, '--command', sql, out: File::NULL, err: File::NULL)
+end
+
+def record(name:, sql:, server:)
+  destination = File.join(FIXTURES, name)
+  FileUtils.mkdir_p(destination)
+
+  listener = TCPServer.new('127.0.0.1', 0)
+  proxy = start_proxy(listener:, server:, destination:)
+  run_psql(port: listener.addr[1], server:, sql:)
   proxy.join(5) || abort("#{name}: proxy did not finish")
   listener.close
 
