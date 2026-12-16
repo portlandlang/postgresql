@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require 'socket'
-
 module PostgreSQL
   # A connection to a PostgreSQL server. It connects and finishes startup
   # when created. Close it when done.
@@ -21,7 +19,7 @@ module PostgreSQL
       @parameters = {}
       @notice_handler = method(:print_notice)
       @decoder = Protocol::Decoder.new
-      @socket = open_socket
+      @socket = SocketOpener.new(settings).open
       @reader = Protocol::Reader.new(@socket, decoder: @decoder)
       start
     rescue StandardError
@@ -72,15 +70,6 @@ module PostgreSQL
     end
 
     private
-
-    # libpq turns off Nagle's algorithm too, so small messages go out at once.
-    def open_socket
-      socket = TCPSocket.new(settings.host, settings.port)
-      socket.setsockopt(Socket::IPPROTO_TCP, Socket::TCP_NODELAY, 1)
-      socket
-    rescue SystemCallError, SocketError => error
-      raise ConnectionError, "connection to #{settings.host}:#{settings.port} failed: #{error.message}"
-    end
 
     def query_message(message, response)
       case message

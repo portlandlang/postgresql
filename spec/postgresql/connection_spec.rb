@@ -201,6 +201,19 @@ RSpec.describe PostgreSQL::Connection, :server do
     end
   end
 
+  it 'connects over a Unix socket' do
+    connection = described_class.new(**server_options(host: server.socket_directory))
+
+    expect(connection.transaction_status).to eq(:idle)
+  ensure
+    connection&.close
+  end
+
+  it 'raises a ConnectionError, naming the socket, when there is no socket' do
+    expect { described_class.new(**server_options(host: '/nonexistent')) }
+      .to raise_error(PostgreSQL::ConnectionError, %r{socket "/nonexistent/\.s\.PGSQL\.\d+"})
+  end
+
   it 'raises a ConnectionError when nothing is listening' do
     listener = TCPServer.new('127.0.0.1', 0)
     port = listener.addr[1]

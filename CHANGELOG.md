@@ -9,3 +9,4 @@
 - Raise a `ServerError` subclass for each SQLSTATE, under the class for its first two characters (e.g. `PostgreSQL::DivisionByZero < PostgreSQL::DataException`), generated from PostgreSQL 18's `errcodes.txt`. Error messages include the server's DETAIL and HINT.
 - Return text in the connection's client encoding: row values, column names, command tags, parameters, error and notice fields. `Connection#encoding` is the matching Ruby Encoding. Queries are converted to it, and it follows `SET client_encoding`. `SQL_ASCII` gives binary strings.
 - Add `Connection#on_notice` to handle server notices as `PostgreSQL::Notice`s. By default they're printed to stderr, like libpq does.
+- Connect over a Unix socket when `host` is a directory (e.g. `host: '/tmp'`, or `?host=/tmp` in a URL), using its `.s.PGSQL.<port>` socket. With no host, connect to the local Unix socket like libpq does, looking in `/run/postgresql`, `/var/run/postgresql` and `/tmp`.
