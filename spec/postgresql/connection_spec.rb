@@ -57,9 +57,9 @@ RSpec.describe PostgreSQL::Connection, :server do
     end
   end
 
-  it 'raises a ServerError when the server refuses the connection' do
+  it "raises the SQLSTATE's ServerError when the server refuses the connection" do
     expect { described_class.new(**server_options(database: 'missing')) }.to raise_error(
-      an_instance_of(PostgreSQL::ServerError)
+      an_instance_of(PostgreSQL::UndefinedDatabase)
         .and(having_attributes(code: '3D000', message: 'database "missing" does not exist'))
     )
   end
@@ -107,9 +107,9 @@ RSpec.describe PostgreSQL::Connection, :server do
       expect(connection.parameters['application_name']).to eq('renamed')
     end
 
-    it 'raises a ServerError for an error, by SQLSTATE' do
+    it "raises the SQLSTATE's ServerError for an error" do
       expect { connection.query('select 1 / 0') }
-        .to raise_error(an_instance_of(PostgreSQL::ServerError).and(having_attributes(code: '22012')))
+        .to raise_error(an_instance_of(PostgreSQL::DivisionByZero).and(having_attributes(code: '22012')))
     end
 
     def divide_by_zero

@@ -9,17 +9,47 @@ module PostgreSQL
   # The server sent something that doesn't follow the protocol.
   class ProtocolError < Error; end
 
-  # The server reported an error. fields has everything the server sent, by
-  # name (see Protocol::Backend::ErrorResponse).
+  # The server reported an error. Each SQLSTATE has its own subclass (see
+  # server_errors.rb), under the class for its first two characters: e.g.
+  # DivisionByZero (22012) < DataException (22000) < ServerError.
+  #
+  # fields has everything the server sent, by name (see
+  # Protocol::Backend::ErrorResponse).
   class ServerError < Error
+    # The ServerError subclass for the fields' SQLSTATE: the exact one, else
+    # the one for its class, else ServerError itself.
+    def self.for(fields)
+      code = fields[:code].to_s
+      error_class = SERVER_ERRORS.fetch(code) { SERVER_ERRORS.fetch("#{code[0, 2]}000", self) }
+      error_class.new(fields)
+    end
+
     attr_reader :fields
 
     def initialize(fields)
       @fields = fields
-      super(fields[:message])
+      super(full_message_text)
     end
 
-    # The SQLSTATE, e.g. "3D000" for a database that doesn't exist.
+    # The SQLSTATE, e.g. "22012" for division by zero.
     def code = fields[:code]
+
+    def detail = fields[:detail]
+
+    def hint = fields[:hint]
+
+    # ERROR, FATAL or PANIC.
+    def severity = fields[:severity]
+
+    private
+
+    # The message, then DETAIL and HINT lines when there are any, as libpq
+    # shows them.
+    def full_message_text
+      lines = [fields[:message]]
+      lines << "DETAIL:  #{detail}" if detail
+      lines << "HINT:  #{hint}" if hint
+      lines.join("\n")
+    end
   end
 end

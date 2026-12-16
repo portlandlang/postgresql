@@ -108,7 +108,7 @@ module PostgreSQL
       case message
       when Protocol::Backend::AuthenticationOk then nil
       when Protocol::Backend::BackendKeyData   then @process_id = message.process_id
-      when Protocol::Backend::ErrorResponse    then raise ServerError, message.fields
+      when Protocol::Backend::ErrorResponse    then raise ServerError.for(message.fields)
       else raise ProtocolError, "unexpected #{message.class.name} during startup"
       end
     end
