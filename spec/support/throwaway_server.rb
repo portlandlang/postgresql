@@ -30,6 +30,7 @@ class ThrowawayServer
   def host     = HOST
   def user     = USER
 
+  def cert_user     = roles.cert_user
   def md5_user      = roles.md5_user
   def password      = roles.password
   def password_user = roles.password_user
@@ -43,7 +44,7 @@ class ThrowawayServer
     @directory = Dir.mktmpdir('postgresql-', '/tmp')
     @port = free_port
     initialize_cluster
-    @certificates = Certificates.new(directory).write
+    @certificates = Certificates.new(directory, client_user: cert_user).write
     add_role_logins
     start_server
     create_roles

@@ -67,6 +67,16 @@ RSpec.describe ThrowawayServer do
       .to match([" t\n\n", be_success])
   end
 
+  it 'has a cert_user that logs in with a client certificate' do
+    server.start
+    connection = "host=#{server.host} port=#{server.port} user=#{server.cert_user} dbname=#{server.database} " \
+                 "sslmode=require sslcert=#{server.certificates.client_certificate_path} " \
+                 "sslkey=#{server.certificates.client_key_path}"
+
+    expect(system('psql', '--no-psqlrc', connection, '--command', 'select 1', out: File::NULL, err: File::NULL))
+      .to be(true)
+  end
+
   it 'removes its directory once stopped' do
     server.start
     directory = server.directory

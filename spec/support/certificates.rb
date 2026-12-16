@@ -5,16 +5,16 @@ require 'openssl'
 # Certificates for a ThrowawayServer's TLS, made fresh in its directory: a
 # certificate authority, a server certificate signed by it for 127.0.0.1 only
 # (so connecting to localhost gets a name mismatch), and a client certificate
-# for the cert_user role.
+# for the client_user role.
 #
 # There's an unrelated authority too, which signed none of them.
 class Certificates
-  CLIENT_USER = 'cert_user'
-  LIFETIME    = 24 * 60 * 60
+  LIFETIME = 24 * 60 * 60
 
-  attr_reader :directory
+  attr_reader :client_user, :directory
 
-  def initialize(directory)
+  def initialize(directory, client_user:)
+    @client_user = client_user
     @directory = directory
   end
 
@@ -60,7 +60,7 @@ class Certificates
 
   # Named for its role, which the cert method in pg_hba.conf checks.
   def client_certificate(key, authority:, authority_key:)
-    certificate = new_certificate(name: "CN=#{CLIENT_USER}", key:, serial: 3)
+    certificate = new_certificate(name: "CN=#{client_user}", key:, serial: 3)
     certificate.issuer = authority.subject
     certificate.sign(authority_key, 'SHA256')
     certificate
