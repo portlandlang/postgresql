@@ -9,6 +9,11 @@ module PostgreSQL
         @payload = String.new(encoding: Encoding::BINARY)
       end
 
+      def int16(value)
+        @payload << [value].pack('s>')
+        self
+      end
+
       def int32(value)
         @payload << [value].pack('l>')
         self

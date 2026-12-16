@@ -11,6 +11,12 @@ module PostgreSQL
 
     # Sent where the protocol version goes, to ask for TLS instead.
     SSL_REQUEST_CODE = (1234 << 16) | 5679
+
+    # Format codes, for parameter values and result columns.
+    FORMAT_CODES = { text: 0, binary: 1 }.freeze
+
+    # What Describe and Close act on, by its type byte.
+    TARGETS = { portal: 'P', statement: 'S' }.freeze
   end
 end
 
@@ -36,10 +42,16 @@ require_relative 'protocol/error_fields'
 require_relative 'protocol/payload'
 require_relative 'protocol/reader'
 require_relative 'protocol/writer'
+require_relative 'protocol/frontend/bind'
+require_relative 'protocol/frontend/close'
+require_relative 'protocol/frontend/describe'
+require_relative 'protocol/frontend/execute'
+require_relative 'protocol/frontend/parse'
 require_relative 'protocol/frontend/password_message'
 require_relative 'protocol/frontend/query'
 require_relative 'protocol/frontend/sasl_initial_response'
 require_relative 'protocol/frontend/sasl_response'
 require_relative 'protocol/frontend/ssl_request'
 require_relative 'protocol/frontend/startup_message'
+require_relative 'protocol/frontend/sync'
 require_relative 'protocol/frontend/terminate'
