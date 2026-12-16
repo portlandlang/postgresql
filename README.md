@@ -1,43 +1,70 @@
-# PostgreSQL
+# PostgreSQL (a Ruby gem)
 
-TODO: Delete this and the text below, and describe your gem
+A PostgreSQL client for Ruby, written in Ruby.
 
-Welcome to your new gem! In this directory, you'll find the files you need to be able to package up your Ruby library into a gem. Put your Ruby code in the file `lib/postgresql`. To experiment with that code, run `bin/console` for an interactive prompt.
+The gem has no `C` extensions of its own. And it doesn’t use `libpq`. It uses [PostgreSQL’s wire protocol](https://postgresql.org/docs/current/protocol-overview.html) directly over Ruby’s own sockets. Where it needs TLS or cryptography, it uses Ruby’s standard library (`socket` and `openssl`).
+
+## Status
+
+⚠️ Early. Nothing to see here. ⛔️
+
+## Requirements
+
+- Ruby 4.0+
 
 ## Installation
 
-TODO: Replace `UPDATE_WITH_YOUR_GEM_NAME_IMMEDIATELY_AFTER_RELEASE_TO_RUBYGEMS_ORG` with your gem name right after releasing it to RubyGems.org. Please do not do it earlier due to security reasons. Alternatively, replace this section with instructions to install your gem from git if you don't plan to release to RubyGems.org.
+The gem isn’t released on RubyGems.org. The `postgresql` [gem there](https://rubygems.org/gems/postgresql) is a different project: [schneems/postgresql](https://github.com/schneems/postgresql), which requires `pg`. To install _this_ gem, you can install it [from GitHub](https://github.com/portlandlang/postgresql).
 
-Install the gem and add to the application's Gemfile by executing:
+Add it to your application’s `Gemfile`, from your terminal:
 
-```bash
-bundle add UPDATE_WITH_YOUR_GEM_NAME_IMMEDIATELY_AFTER_RELEASE_TO_RUBYGEMS_ORG
+```sh
+# shell
+bundle add postgresql --github portlandlang/postgresql
 ```
 
-If bundler is not being used to manage dependencies, install the gem by executing:
+Or add the line yourself:
 
-```bash
-gem install UPDATE_WITH_YOUR_GEM_NAME_IMMEDIATELY_AFTER_RELEASE_TO_RUBYGEMS_ORG
+```ruby
+# Gemfile
+gem 'postgresql', github: 'portlandlang/postgresql'
+```
+
+Then install it with Bundler, from your terminal:
+
+```sh
+# shell
+bundle install`
 ```
 
 ## Usage
 
-TODO: Write usage instructions here
+⚠️ Nothing to see here. ⛔️
+
+```ruby
+require 'postgresql'
+
+PostgreSQL::VERSION # => '3.0.0'
+```
+
+## History
+
+This repository is a fork of [schneems/postgresql](https://github.com/schneems/postgresql). Version 1.0.0 of that gem required `pg`, so that putting `gem 'postgresql'` in a `Gemfile` by mistake still worked. This rewrite starts at `3.0.0`. That leaves room for a 2.x release of the original gem, for example one that warns users before they move to this one.
 
 ## Development
 
-After checking out the repo, run `bin/setup` to install dependencies. Then, run `rake spec` to run the tests. You can also run `bin/console` for an interactive prompt that will allow you to experiment.
-
-To install this gem onto your local machine, run `bundle exec rake install`. To release a new version, update the version number in `version.rb`, and then run `bundle exec rake release`, which will create a git tag for the version, push git commits and the created tag, and push the `.gem` file to [rubygems.org](https://rubygems.org).
+```sh
+bin/setup          # install dependencies
+bundle exec rake   # run the specs and RuboCop
+bin/console        # start IRB with the gem loaded
+```
 
 ## Contributing
 
-Bug reports and pull requests are welcome on GitHub at https://github.com/portlandlang/postgresql. This project is intended to be a safe, welcoming space for collaboration, and contributors are expected to adhere to the [code of conduct](https://github.com/portlandlang/postgresql/blob/main/CODE_OF_CONDUCT.md).
+Bug reports and pull requests are welcome at [portlandlang/postgresql](https://github.com/portlandlang/postgresql). Report bugs in [issues](https://github.com/portlandlang/postgresql/issues).
+
+Everyone taking part in the project is expected to follow the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## License
 
-The gem is available as open source under the terms of the [MIT License](https://opensource.org/licenses/MIT).
-
-## Code of Conduct
-
-Everyone interacting in the PostgreSQL project's codebases, issue trackers, chat rooms and mailing lists is expected to follow the [code of conduct](https://github.com/portlandlang/postgresql/blob/main/CODE_OF_CONDUCT.md).
+MIT. The license keeps the copyright notice of the original `postgresql` gem. See [LICENSE.md](LICENSE.md).
