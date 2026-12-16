@@ -4,15 +4,21 @@ module PostgreSQL
   # Collects the server's response to one simple query, which can hold
   # several statements: a Result for each, or the error that stopped them.
   class QueryResponse
-    def initialize
+    # encoding is the connection's client encoding, for text-format values.
+    def initialize(encoding:)
+      @encoding = encoding
       @results = []
       @fields = []
       @rows = []
       @error = nil
     end
 
+    # Text-format values are in the client encoding; binary-format values
+    # stay binary.
     def add_row(values)
-      @rows << values
+      @rows << values.each_with_index.map do |value, index|
+        @fields[index]&.format == :text ? value&.force_encoding(@encoding) : value
+      end
     end
 
     def complete(command_tag)

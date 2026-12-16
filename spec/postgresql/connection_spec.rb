@@ -138,6 +138,43 @@ RSpec.describe PostgreSQL::Connection, :server do
     end
   end
 
+  describe 'text encoding' do
+    subject(:connection) { described_class.new(**server_options) }
+
+    after { connection.close }
+
+    def value(sql) = connection.query(sql).rows.first.first
+
+    it "follows the server's client_encoding" do
+      expect(connection.encoding).to eq(Encoding::UTF_8)
+    end
+
+    it 'returns values in the client encoding' do
+      expect(value("select 'héllo' as greeting")).to eq('héllo')
+    end
+
+    it 'names columns in the client encoding' do
+      expect(connection.query('select 1 as "ñ"').columns).to eq(['ñ'])
+    end
+
+    it 'raises errors with messages in the client encoding' do
+      expect { connection.query("do $$ begin raise exception 'ünïcode'; end $$") }
+        .to raise_error(PostgreSQL::ServerError, 'ünïcode')
+    end
+
+    it 'converts queries to the client encoding, and values from it, after it changes' do
+      connection.query("set client_encoding = 'LATIN1'")
+
+      expect(value("select 'é' as letter")).to eq('é'.encode(Encoding::ISO_8859_1))
+    end
+
+    it 'returns binary strings for SQL_ASCII' do
+      connection.query("set client_encoding = 'SQL_ASCII'")
+
+      expect(value("select 'x' as letter").encoding).to eq(Encoding::BINARY)
+    end
+  end
+
   describe 'notices' do
     subject(:connection) { described_class.new(**server_options) }
 
