@@ -8,15 +8,14 @@ Gem::Specification.new do |spec|
   spec.authors = ["Shane Becker"]
   spec.email = ["veganstraightedge@gmail.com"]
 
-  spec.summary = "TODO: Write a short summary, because RubyGems requires one."
-  spec.description = "TODO: Write a longer description or delete this line."
-  spec.homepage = "https://github.com/veganstraightedge/postgresql"
+  spec.summary = "A pure Ruby PostgreSQL client"
+  spec.homepage = "https://github.com/portlandlang/postgresql"
   spec.license = "MIT"
   spec.required_ruby_version = ">= 3.2.0"
   spec.metadata["allowed_push_host"] = "TODO: Set to your gem server 'https://example.com'"
   spec.metadata["homepage_uri"] = spec.homepage
-  spec.metadata["source_code_uri"] = "https://github.com/veganstraightedge/postgresql"
-  spec.metadata["changelog_uri"] = "https://github.com/veganstraightedge/postgresql/blob/main/CHANGELOG.md"
+  spec.metadata["source_code_uri"] = "https://github.com/portlandlang/postgresql"
+  spec.metadata["changelog_uri"] = "https://github.com/portlandlang/postgresql/blob/master/CHANGELOG.md"
 
   # Uncomment the line below to require MFA for gem pushes.
   # This helps protect your gem from supply chain attacks by ensuring
