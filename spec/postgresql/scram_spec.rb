@@ -30,6 +30,35 @@ RSpec.describe PostgreSQL::SCRAM do
     end
   end
 
+  describe "psql's recorded exchange" do
+    let(:frontend) { session_bytes('scram_sha_256', :frontend) }
+
+    # The server-first-message and server-final-message.
+    let(:server_messages) do
+      File.open(session_path('scram_sha_256', :backend), 'rb') do |io|
+        reader = PostgreSQL::Protocol::Reader.new(io)
+        Array.new(3) { reader.read_message }.drop(1).map(&:data)
+      end
+    end
+
+    let(:scram) do
+      nonce = frontend[%r{n,,n=,r=([A-Za-z0-9+/]{24})}, 1]
+      described_class.new(password: 'swordfish', nonce:)
+    end
+
+    it 'sends the same client-final-message as psql' do
+      client_final_message = frontend[%r{c=biws,r=[A-Za-z0-9+/]{48},p=[A-Za-z0-9+/]{43}=}]
+
+      expect(scram.client_final_message(server_messages.first)).to eq(client_final_message)
+    end
+
+    it "accepts the server's signature" do
+      scram.client_final_message(server_messages.first)
+
+      expect { scram.verify(server_messages.last) }.not_to raise_error
+    end
+  end
+
   describe 'as PostgreSQL uses it' do
     let(:scram) { described_class.new(password: 'pencil') }
 
