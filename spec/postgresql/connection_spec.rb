@@ -57,9 +57,9 @@ RSpec.describe PostgreSQL::Connection, :server do
     end
   end
 
-  it 'raises a ServerError when the server refuses the connection' do
+  it "raises the SQLSTATE's ServerError when the server refuses the connection" do
     expect { described_class.new(**server_options(database: 'missing')) }.to raise_error(
-      an_instance_of(PostgreSQL::ServerError)
+      an_instance_of(PostgreSQL::UndefinedDatabase)
         .and(having_attributes(code: '3D000', message: 'database "missing" does not exist'))
     )
   end
@@ -107,9 +107,9 @@ RSpec.describe PostgreSQL::Connection, :server do
       expect(connection.parameters['application_name']).to eq('renamed')
     end
 
-    it 'raises a ServerError for an error, by SQLSTATE' do
+    it "raises the SQLSTATE's ServerError for an error" do
       expect { connection.query('select 1 / 0') }
-        .to raise_error(an_instance_of(PostgreSQL::ServerError).and(having_attributes(code: '22012')))
+        .to raise_error(an_instance_of(PostgreSQL::DivisionByZero).and(having_attributes(code: '22012')))
     end
 
     def divide_by_zero
@@ -135,6 +135,32 @@ RSpec.describe PostgreSQL::Connection, :server do
       connection.close
 
       expect { connection.query('select 1') }.to raise_error(PostgreSQL::ConnectionError, /closed/)
+    end
+  end
+
+  describe 'notices' do
+    subject(:connection) { described_class.new(**server_options) }
+
+    after { connection.close }
+
+    let(:raise_notice) { "do $$ begin raise notice 'hello' using hint = 'wave back'; end $$" }
+
+    it 'prints them to stderr by default, like libpq' do
+      expect { connection.query(raise_notice) }.to output("NOTICE:  hello\n").to_stderr
+    end
+
+    it 'passes them to the block given to #on_notice instead' do
+      notices = []
+      connection.on_notice { notices << it }
+      connection.query(raise_notice)
+
+      expect(notices).to match([have_attributes(severity: 'NOTICE', message: 'hello', hint: 'wave back')])
+    end
+
+    it 'leave the query result alone' do
+      connection.on_notice { nil }
+
+      expect(connection.query(raise_notice).command_tag).to eq('DO')
     end
   end
 

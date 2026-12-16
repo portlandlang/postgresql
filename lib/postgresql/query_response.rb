@@ -30,7 +30,7 @@ module PostgreSQL
     end
 
     def fail(fields)
-      @error = ServerError.new(fields)
+      @error = ServerError.for(fields)
     end
 
     # The last statement's Result, like libpq's PQexec. Raises the error if
