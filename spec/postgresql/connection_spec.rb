@@ -138,6 +138,32 @@ RSpec.describe PostgreSQL::Connection, :server do
     end
   end
 
+  describe 'notices' do
+    subject(:connection) { described_class.new(**server_options) }
+
+    after { connection.close }
+
+    let(:raise_notice) { "do $$ begin raise notice 'hello' using hint = 'wave back'; end $$" }
+
+    it 'prints them to stderr by default, like libpq' do
+      expect { connection.query(raise_notice) }.to output("NOTICE:  hello\n").to_stderr
+    end
+
+    it 'passes them to the block given to #on_notice instead' do
+      notices = []
+      connection.on_notice { notices << it }
+      connection.query(raise_notice)
+
+      expect(notices).to match([have_attributes(severity: 'NOTICE', message: 'hello', hint: 'wave back')])
+    end
+
+    it 'leave the query result alone' do
+      connection.on_notice { nil }
+
+      expect(connection.query(raise_notice).command_tag).to eq('DO')
+    end
+  end
+
   it 'raises a ConnectionError when nothing is listening' do
     listener = TCPServer.new('127.0.0.1', 0)
     port = listener.addr[1]

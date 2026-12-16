@@ -19,6 +19,7 @@ module PostgreSQL
     def initialize(url = nil, **)
       @settings = ConnectionSettings.new(url:, **)
       @parameters = {}
+      @notice_handler = method(:print_notice)
       @socket = open_socket
       @reader = Protocol::Reader.new(@socket)
       start
@@ -39,6 +40,12 @@ module PostgreSQL
     end
 
     def closed? = @socket.closed?
+
+    # Calls the block with each Notice the server sends from now on, in place
+    # of the default, which prints it to stderr like libpq does.
+    def on_notice(&block)
+      @notice_handler = block
+    end
 
     # The server's reported settings, by name: server_version,
     # server_encoding, client_encoding, TimeZone, and others.
@@ -81,15 +88,20 @@ module PostgreSQL
       end
     end
 
+    def print_notice(notice)
+      warn notice
+    end
+
     # The next message, after handling any that can arrive at any time:
-    # ParameterStatus updates parameters, and notices are dropped for now.
+    # ParameterStatus updates parameters, and notices go to the notice
+    # handler.
     def read_message
       loop do
         message = @reader.read_message
         raise ConnectionError, 'server closed the connection unexpectedly' if message.nil?
 
         case message
-        when Protocol::Backend::NoticeResponse  then nil
+        when Protocol::Backend::NoticeResponse  then @notice_handler.call(Notice.new(fields: message.fields))
         when Protocol::Backend::ParameterStatus then @parameters[message.name] = message.value
         else return message
         end
