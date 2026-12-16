@@ -5,7 +5,9 @@ module PostgreSQL
     module Backend
       # The end of a SASL exchange: the mechanism's last data for the client
       # (for SCRAM, the server-final-message).
-      AuthenticationSASLFinal = Data.define(:data)
+      AuthenticationSASLFinal = Data.define(:data) do
+        include Authentication
+      end
     end
   end
 end

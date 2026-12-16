@@ -11,6 +11,7 @@ module PostgreSQL
   end
 end
 
+require_relative 'protocol/backend/authentication'
 require_relative 'protocol/backend/authentication_cleartext_password'
 require_relative 'protocol/backend/authentication_ok'
 require_relative 'protocol/backend/authentication_sasl'

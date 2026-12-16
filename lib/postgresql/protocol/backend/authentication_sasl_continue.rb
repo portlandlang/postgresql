@@ -5,7 +5,9 @@ module PostgreSQL
     module Backend
       # A step of a SASL exchange: the mechanism's data for the client (for
       # SCRAM, the server-first-message).
-      AuthenticationSASLContinue = Data.define(:data)
+      AuthenticationSASLContinue = Data.define(:data) do
+        include Authentication
+      end
     end
   end
 end

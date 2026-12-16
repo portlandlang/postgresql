@@ -12,6 +12,10 @@ RSpec.describe PostgreSQL::Authenticator do
       .to eq(PostgreSQL::Protocol::Frontend::PasswordMessage.new(password: 'swordfish'))
   end
 
+  it 'has nothing to send once the server accepts' do
+    expect(described_class.new(settings).response_to(PostgreSQL::Protocol::Backend::AuthenticationOk.new)).to be_nil
+  end
+
   it 'raises a ConnectionError when the server wants a password and there is none' do
     authenticator = described_class.new(settings)
 

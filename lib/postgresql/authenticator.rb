@@ -11,10 +11,12 @@ module PostgreSQL
       @settings = settings
     end
 
-    # The frontend message that answers request.
+    # The frontend message that answers request, or nil when there's nothing
+    # to send.
     def response_to(request)
       case request
       when Protocol::Backend::AuthenticationCleartextPassword then Protocol::Frontend::PasswordMessage.new(password:)
+      when Protocol::Backend::AuthenticationOk                then nil
       else raise ProtocolError, "unexpected #{request.class.name} during authentication"
       end
     end
