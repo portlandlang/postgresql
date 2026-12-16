@@ -38,6 +38,15 @@ RSpec.describe ThrowawayServer do
     end
   end
 
+  it 'has a scram_user that logs in with SCRAM-SHA-256' do
+    server.start
+    connection = "host=#{server.host} port=#{server.port} user=#{server.scram_user} dbname=#{server.database} " \
+                 'require_auth=scram-sha-256'
+    command = ['psql', '--no-psqlrc', connection, '--command', 'select 1']
+
+    expect(system({ 'PGPASSWORD' => server.password }, *command, out: File::NULL, err: File::NULL)).to be(true)
+  end
+
   it 'removes its directory once stopped' do
     server.start
     directory = server.directory
