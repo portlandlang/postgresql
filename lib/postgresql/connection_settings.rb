@@ -43,12 +43,6 @@ module PostgreSQL
     # a socket in each, and fall back to the last.
     SOCKET_DIRECTORIES = %w[/run/postgresql /var/run/postgresql /tmp].freeze
 
-    # libpq's sslmode values, from least to most secure.
-    SSL_MODES = %w[disable allow prefer require verify-ca verify-full].freeze
-
-    # The sslrootcert that means the system's trusted roots.
-    SYSTEM_ROOTS = 'system'
-
     # Options are the members: application_name, connect_timeout, database,
     # host, password, port, sslcert, sslkey, sslmode, sslrootcert, sslsni,
     # user. Unknown options raise ArgumentError.
@@ -60,7 +54,7 @@ module PostgreSQL
     # sent if the certificate file exists. By default they're
     # ~/.postgresql/postgresql.crt and postgresql.key.
     #
-    # sslmode is one of libpq's SSL_MODES, and "prefer" by default, as in
+    # sslmode is one of libpq's SSLOptions::MODES, and "prefer" by default, as in
     # libpq.
     #
     # sslrootcert is a file of certificate authorities to check the server's
@@ -114,41 +108,12 @@ module PostgreSQL
         host: settings[:host] || default_host(port),
         port:,
         user:,
-        **checked_ssl(settings, environment)
-      }
-    end
-
-    def checked_ssl(settings, environment)
-      {
-        sslcert: settings[:sslcert] || environment.postgresql_file('postgresql.crt'),
-        sslkey: settings[:sslkey] || environment.postgresql_file('postgresql.key'),
-        sslmode: ssl_mode(settings[:sslmode], sslrootcert: settings[:sslrootcert]),
-        sslrootcert: settings[:sslrootcert] || environment.postgresql_file('root.crt'),
-        sslsni: ssl_sni(settings[:sslsni])
+        **SSLOptions.new(settings, environment:).to_h
       }
     end
 
     def default_host(port)
       SOCKET_DIRECTORIES.find { File.socket?(File.join(it, ".s.PGSQL.#{port}")) } || SOCKET_DIRECTORIES.last
-    end
-
-    # With the system's roots, anyone can get a certificate the server's
-    # could be swapped for, so only verify-full is safe, as in libpq.
-    def ssl_mode(value, sslrootcert:)
-      system_roots = sslrootcert == SYSTEM_ROOTS
-      mode = (value || (system_roots ? 'verify-full' : 'prefer')).to_s
-      raise ArgumentError, "invalid sslmode value: #{mode.inspect}" unless SSL_MODES.include?(mode)
-      return mode unless system_roots && mode != 'verify-full'
-
-      raise ArgumentError, "weak sslmode #{mode.inspect} may not be used with sslrootcert=system (use \"verify-full\")"
-    end
-
-    def ssl_sni(value)
-      case value
-      when nil, true, '1' then '1'
-      when false, '0'     then '0'
-      else raise ArgumentError, "invalid sslsni value: #{value.inspect}"
-      end
     end
 
     # Whole seconds, or nil for no limit.
