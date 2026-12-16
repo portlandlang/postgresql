@@ -3,14 +3,16 @@
 module PostgreSQL
   # The stream of messages to and from a server, over an open socket. It
   # handles the messages that can arrive at any time: ParameterStatus updates
-  # parameters (and the encoding), and notices go to the notice handler.
+  # parameters (and the encoding), notices go to the notice handler, and
+  # notifications are kept until asked for.
   class Channel
     def initialize(socket)
       @socket = socket
       @decoder = Protocol::Decoder.new
       @reader = Protocol::Reader.new(socket, decoder: @decoder)
-      @parameters = {}
       @notice_handler = method(:print_notice)
+      @notifications = []
+      @parameters = {}
     end
 
     # Says goodbye to the server, then closes the socket.
@@ -39,19 +41,25 @@ module PostgreSQL
     # The server's reported settings, by name.
     def parameters = @parameters.dup
 
-    # The next message that isn't a ParameterStatus or notice. Raises
-    # ConnectionError if the server has closed the connection.
+    # The next message that isn't a ParameterStatus, notice or notification.
+    # Raises ConnectionError if the server has closed the connection.
     def read_message
       loop do
-        message = receive
-        raise ConnectionError, 'server closed the connection unexpectedly' if message.nil?
-
-        case message
-        when Protocol::Backend::NoticeResponse  then @notice_handler.call(Notice.new(fields: message.fields))
-        when Protocol::Backend::ParameterStatus then parameter_status(message)
-        else return message
-        end
+        message = handle(receive)
+        return message if message
       end
+    end
+
+    # The oldest Notification not yet asked for, waiting up to timeout
+    # seconds (nil waits indefinitely) for one to arrive. nil if none does.
+    # Only call it between queries.
+    def wait_for_notification(timeout)
+      deadline = Deadline.new(timeout)
+      while @notifications.empty? && @reader.wait(seconds_left(deadline))
+        message = handle(receive)
+        raise ProtocolError, "unexpected #{message.class.name} between queries" if message
+      end
+      @notifications.shift
     end
 
     # The server's TLS certificate, or nil without TLS.
@@ -87,6 +95,30 @@ module PostgreSQL
       raise ConnectionError, 'server closed the connection unexpectedly'
     rescue SystemCallError, OpenSSL::SSL::SSLError => error
       raise ConnectionError, "could not receive data from server: #{error.message}"
+    end
+
+    # Handles the messages that can arrive at any time, and returns any
+    # other message.
+    def handle(message)
+      case message
+      when nil then raise ConnectionError, 'server closed the connection unexpectedly'
+      when Protocol::Backend::NoticeResponse       then @notice_handler.call(Notice.new(fields: message.fields))
+      when Protocol::Backend::NotificationResponse then @notifications << notification(message)
+      when Protocol::Backend::ParameterStatus      then parameter_status(message)
+      else return message
+      end
+      nil
+    end
+
+    def notification(message)
+      Notification.new(channel: message.channel, payload: message.payload, process_id: message.process_id)
+    end
+
+    # Seconds left until the deadline, or 0 once it's passed.
+    def seconds_left(deadline)
+      deadline.remaining
+    rescue IO::TimeoutError
+      0
     end
 
     def parameter_status(message)

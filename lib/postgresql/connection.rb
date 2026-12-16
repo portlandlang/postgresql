@@ -86,6 +86,16 @@ module PostgreSQL
     # :idle, :in_transaction or :failed, as of the last ReadyForQuery.
     def transaction_status = @session.transaction_status
 
+    # The oldest Notification from a channel this connection LISTENs to that
+    # hasn't been returned yet, whether it came with a query or arrives
+    # while waiting. Waits up to timeout seconds; nil waits indefinitely,
+    # and 0 doesn't wait. Returns nil if none arrives in time.
+    def wait_for_notification(timeout: nil)
+      raise ConnectionError, 'connection is closed' if closed?
+
+      @channel.wait_for_notification(timeout)
+    end
+
     private
 
     # Connects as the settings say. See Connector.
