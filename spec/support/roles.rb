@@ -25,13 +25,17 @@ class Roles
     SCRAM_USER => 'scram-sha-256'
   }.freeze
 
-  def cert_user      = CERT_USER
-  def md5_user       = MD5_USER
-  def password       = PASSWORD
-  def password_user  = PASSWORD_USER
-  def plaintext_user = PLAINTEXT_USER
-  def scram_user     = SCRAM_USER
-  def tls_user       = TLS_USER
+  # The roles' names, and their password, for Roles and ThrowawayServer.
+  module Names
+    def cert_user      = CERT_USER
+    def md5_user       = MD5_USER
+    def password       = PASSWORD
+    def password_user  = PASSWORD_USER
+    def plaintext_user = PLAINTEXT_USER
+    def scram_user     = SCRAM_USER
+    def tls_user       = TLS_USER
+  end
+  include Names
 
   # The lines to put above initdb's trust lines in pg_hba.conf, which uses
   # the first line that matches. The cert method checks that the client

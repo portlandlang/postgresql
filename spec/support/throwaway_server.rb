@@ -17,6 +17,8 @@ require_relative 'roles'
 #
 # Needs PostgreSQL's initdb, pg_ctl, postgres and psql on the PATH.
 class ThrowawayServer
+  include Roles::Names
+
   class Error < StandardError; end
 
   DATABASE        = 'postgres'
@@ -29,14 +31,6 @@ class ThrowawayServer
   def database = DATABASE
   def host     = HOST
   def user     = USER
-
-  def cert_user      = roles.cert_user
-  def md5_user       = roles.md5_user
-  def password       = roles.password
-  def password_user  = roles.password_user
-  def plaintext_user = roles.plaintext_user
-  def scram_user     = roles.scram_user
-  def tls_user       = roles.tls_user
 
   # The directory holding the server's Unix socket.
   def socket_directory = directory
