@@ -2,10 +2,15 @@
 
 module PostgreSQL
   # The TLS settings of ConnectionSettings, checked and given libpq's
-  # defaults: sslcert, sslkey, sslmode, sslrootcert and sslsni.
+  # defaults: sslcert, sslkey, sslmode, sslnegotiation, sslrootcert and
+  # sslsni.
   class SSLOptions
     # libpq's sslmode values, from least to most secure.
     MODES = %w[disable allow prefer require verify-ca verify-full].freeze
+
+    # libpq's sslnegotiation values: ask with an SSLRequest first, or start
+    # TLS straight away.
+    NEGOTIATIONS = %w[postgres direct].freeze
 
     # The sslrootcert that means the system's trusted roots.
     SYSTEM_ROOTS = 'system'
@@ -23,6 +28,7 @@ module PostgreSQL
         sslcert: @options[:sslcert] || @environment.postgresql_file('postgresql.crt'),
         sslkey: @options[:sslkey] || @environment.postgresql_file('postgresql.key'),
         sslmode: mode,
+        sslnegotiation: negotiation,
         sslrootcert: @options[:sslrootcert] || @environment.postgresql_file('root.crt'),
         sslsni: server_name_indication
       }
@@ -39,6 +45,19 @@ module PostgreSQL
       return mode unless system_roots && mode != 'verify-full'
 
       raise ArgumentError, "weak sslmode #{mode.inspect} may not be used with sslrootcert=system (use \"verify-full\")"
+    end
+
+    # Direct TLS can't fall back to no TLS, so as in libpq, it needs an
+    # sslmode that wouldn't either.
+    def negotiation
+      negotiation = (@options[:sslnegotiation] || 'postgres').to_s
+      unless NEGOTIATIONS.include?(negotiation)
+        raise ArgumentError, "invalid sslnegotiation value: #{negotiation.inspect}"
+      end
+      return negotiation unless negotiation == 'direct' && %w[disable allow prefer].include?(mode)
+
+      raise ArgumentError, "weak sslmode #{mode.inspect} may not be used with sslnegotiation=direct " \
+                           '(use "require", "verify-ca", or "verify-full")'
     end
 
     def server_name_indication

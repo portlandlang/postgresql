@@ -17,6 +17,7 @@ module PostgreSQL
       sslcert
       sslkey
       sslmode
+      sslnegotiation
       sslrootcert
       sslsni
     ].freeze

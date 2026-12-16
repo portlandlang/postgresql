@@ -16,6 +16,7 @@ module PostgreSQL
       sslcert: 'PGSSLCERT',
       sslkey: 'PGSSLKEY',
       sslmode: 'PGSSLMODE',
+      sslnegotiation: 'PGSSLNEGOTIATION',
       sslrootcert: 'PGSSLROOTCERT',
       sslsni: 'PGSSLSNI',
       user: 'PGUSER'
