@@ -77,6 +77,26 @@ RSpec.describe ThrowawayServer do
       .to be(true)
   end
 
+  describe 'tls_user and plaintext_user' do
+    def psql(user:, sslmode:)
+      connection = "host=#{server.host} port=#{server.port} user=#{user} dbname=#{server.database} sslmode=#{sslmode}"
+      system('psql', '--no-psqlrc', connection, '--command', 'select 1', out: File::NULL, err: File::NULL)
+    end
+
+    before { server.start }
+
+    it 'lets tls_user log in over TLS only' do
+      expect([psql(user: server.tls_user, sslmode: 'require'), psql(user: server.tls_user, sslmode: 'disable')])
+        .to eq([true, false])
+    end
+
+    it 'lets plaintext_user log in without TLS only' do
+      expect([psql(user: server.plaintext_user, sslmode: 'require'),
+              psql(user: server.plaintext_user, sslmode: 'disable')])
+        .to eq([false, true])
+    end
+  end
+
   it 'removes its directory once stopped' do
     server.start
     directory = server.directory
