@@ -13,6 +13,10 @@ module PostgreSQL
 
     def hmac_sha256(key:, data:) = OpenSSL::HMAC.digest('SHA256', key, data)
 
+    # Only MD5 password authentication uses it, which PostgreSQL 18
+    # deprecates.
+    def md5(data) = OpenSSL::Digest.digest('MD5', data)
+
     # A key as long as a SHA-256 digest, which is what SCRAM-SHA-256 needs.
     def pbkdf2_hmac_sha256(password:, salt:, iterations:)
       OpenSSL::KDF.pbkdf2_hmac(password, salt:, iterations:, length: SHA256_LENGTH, hash: 'SHA256')
