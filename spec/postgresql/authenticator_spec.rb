@@ -12,6 +12,27 @@ RSpec.describe PostgreSQL::Authenticator do
       .to eq(PostgreSQL::Protocol::Frontend::PasswordMessage.new(password: 'swordfish'))
   end
 
+  describe 'MD5' do
+    def recorded_request
+      File.open(session_path('md5_password', :backend), 'rb') do |io|
+        PostgreSQL::Protocol::Reader.new(io, decoder: PostgreSQL::Protocol::Decoder.new).read_message
+      end
+    end
+
+    it "answers with the same hashed password as psql's" do
+      authenticator = described_class.new(settings(user: 'md5_user', password: 'swordfish'))
+      startup_message_length = session_bytes('md5_password', :frontend).unpack1('N')
+      psql_answer = session_bytes('md5_password', :frontend).byteslice(startup_message_length, 41)
+
+      expect(authenticator.response_to(recorded_request).encode).to eq(psql_answer)
+    end
+
+    it 'raises a ConnectionError without a password' do
+      expect { described_class.new(settings).response_to(recorded_request) }
+        .to raise_error(PostgreSQL::ConnectionError, /no password supplied/)
+    end
+  end
+
   describe 'SCRAM-SHA-256' do
     subject(:authenticator) { described_class.new(settings(password: 'pencil')) }
 
