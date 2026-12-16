@@ -1,9 +1,20 @@
 # frozen_string_literal: true
 
-require 'uri'
-
 module PostgreSQL
-  ConnectionSettings = Data.define(:application_name, :connect_timeout, :database, :host, :password, :port, :user)
+  ConnectionSettings = Data.define(
+    :application_name,
+    :connect_timeout,
+    :database,
+    :host,
+    :password,
+    :port,
+    :sslcert,
+    :sslkey,
+    :sslmode,
+    :sslrootcert,
+    :sslsni,
+    :user
+  )
 
   # Where to connect, and as whom. Built from keyword options, a
   # postgresql:// URL, or both; keyword options win over the URL. Missing
@@ -19,18 +30,12 @@ module PostgreSQL
       host: nil,
       password: nil,
       port: 5432,
+      sslcert: nil,
+      sslkey: nil,
+      sslmode: nil,
+      sslrootcert: nil,
+      sslsni: nil,
       user: nil
-    }.freeze
-
-    # libpq's environment variables for the members, read as defaults.
-    ENVIRONMENT_VARIABLES = {
-      application_name: 'PGAPPNAME',
-      connect_timeout: 'PGCONNECT_TIMEOUT',
-      database: 'PGDATABASE',
-      host: 'PGHOST',
-      password: 'PGPASSWORD',
-      port: 'PGPORT',
-      user: 'PGUSER'
     }.freeze
 
     # Where PostgreSQL builds put their Unix sockets: Debian and others, then
@@ -38,26 +43,43 @@ module PostgreSQL
     # a socket in each, and fall back to the last.
     SOCKET_DIRECTORIES = %w[/run/postgresql /var/run/postgresql /tmp].freeze
 
-    URL_PARAMETERS = %w[application_name connect_timeout host password port].freeze
-    URL_SCHEMES    = %w[postgres postgresql].freeze
+    # libpq's sslmode values, from least to most secure.
+    SSL_MODES = %w[disable allow prefer require verify-ca verify-full].freeze
+
+    # The sslrootcert that means the system's trusted roots.
+    SYSTEM_ROOTS = 'system'
 
     # Options are the members: application_name, connect_timeout, database,
-    # host, password, port, user. Unknown options raise ArgumentError.
+    # host, password, port, sslcert, sslkey, sslmode, sslrootcert, sslsni,
+    # user. Unknown options raise ArgumentError.
     #
     # connect_timeout is the most seconds to spend connecting, startup
     # included. nil, zero or less waits indefinitely, as in libpq.
     #
+    # sslcert and sslkey are the files of a client certificate and its key,
+    # sent if the certificate file exists. By default they're
+    # ~/.postgresql/postgresql.crt and postgresql.key.
+    #
+    # sslmode is one of libpq's SSL_MODES, and "prefer" by default, as in
+    # libpq.
+    #
+    # sslrootcert is a file of certificate authorities to check the server's
+    # certificate with, ~/.postgresql/root.crt by default; or "system", for
+    # the system's trusted roots, which makes sslmode verify-full by default.
+    #
+    # sslsni is "1" (or true) to send the host name with SNI, as libpq does by
+    # default, or "0" (or false) not to. It's never sent for an IP address.
+    #
     # As in libpq, options win over the URL, which wins over environment
     # variables (PGHOST, PGPORT, PGUSER, PGPASSWORD, PGDATABASE, PGAPPNAME,
-    # PGCONNECT_TIMEOUT). Pass an environment other than ENV to read them, and
-    # USER, from elsewhere.
+    # PGCONNECT_TIMEOUT, PGSSLCERT, PGSSLKEY, PGSSLMODE, PGSSLROOTCERT,
+    # PGSSLSNI). Pass an environment other than ENV to read them, USER and HOME
+    # from elsewhere.
     def initialize(environment: ENV, url: nil, **options)
-      settings = DEFAULTS.merge(environment_options(environment), url_options(url).compact, options.compact)
-      port = Integer(settings[:port])
-      user = settings[:user] || default_user(environment)
-      host = settings[:host] || default_host(port)
-      connect_timeout = time_limit(settings[:connect_timeout])
-      super(**settings, connect_timeout:, database: settings[:database] || user, host:, port:, user:)
+      environment = ConnectionEnvironment.new(environment)
+      url_options = url ? ConnectionURL.new(url).options : {}
+      settings = DEFAULTS.merge(environment.options, url_options, options.compact)
+      super(**settings, **checked(settings, environment))
     end
 
     # Like Data's, but with the password filtered out, so it doesn't end up in
@@ -82,40 +104,51 @@ module PostgreSQL
 
     private
 
+    # The settings that need converting, checking or defaulting from others.
+    def checked(settings, environment)
+      port = Integer(settings[:port])
+      user = settings[:user] || environment.user
+      {
+        connect_timeout: time_limit(settings[:connect_timeout]),
+        database: settings[:database] || user,
+        host: settings[:host] || default_host(port),
+        port:,
+        user:,
+        **checked_ssl(settings, environment)
+      }
+    end
+
+    def checked_ssl(settings, environment)
+      {
+        sslcert: settings[:sslcert] || environment.postgresql_file('postgresql.crt'),
+        sslkey: settings[:sslkey] || environment.postgresql_file('postgresql.key'),
+        sslmode: ssl_mode(settings[:sslmode], sslrootcert: settings[:sslrootcert]),
+        sslrootcert: settings[:sslrootcert] || environment.postgresql_file('root.crt'),
+        sslsni: ssl_sni(settings[:sslsni])
+      }
+    end
+
     def default_host(port)
       SOCKET_DIRECTORIES.find { File.socket?(File.join(it, ".s.PGSQL.#{port}")) } || SOCKET_DIRECTORIES.last
     end
 
-    def decode(component)
-      return if component.nil? || component.empty?
+    # With the system's roots, anyone can get a certificate the server's
+    # could be swapped for, so only verify-full is safe, as in libpq.
+    def ssl_mode(value, sslrootcert:)
+      system_roots = sslrootcert == SYSTEM_ROOTS
+      mode = (value || (system_roots ? 'verify-full' : 'prefer')).to_s
+      raise ArgumentError, "invalid sslmode value: #{mode.inspect}" unless SSL_MODES.include?(mode)
+      return mode unless system_roots && mode != 'verify-full'
 
-      URI.decode_uri_component(component)
+      raise ArgumentError, "weak sslmode #{mode.inspect} may not be used with sslrootcert=system (use \"verify-full\")"
     end
 
-    def default_user(environment)
-      environment.fetch('USER') { raise ArgumentError, 'no user given, and USER is not set' }
-    end
-
-    # Empty variables count as unset: libpq reads them, then treats an empty
-    # host, port, user or database as missing.
-    def environment_options(environment)
-      options = ENVIRONMENT_VARIABLES.transform_values { environment[it] }
-      options.reject { |_name, value| value.nil? || value.empty? }
-    end
-
-    def query_options(query)
-      parameters = URI.decode_www_form(query.to_s).to_h
-      unsupported = parameters.keys - URL_PARAMETERS
-      raise ArgumentError, "unsupported URL parameters: #{unsupported.join(', ')}" if unsupported.any?
-
-      parameters.transform_keys(&:to_sym)
-    end
-
-    def parse_url(url)
-      uri = URI.parse(url)
-      return uri if URL_SCHEMES.include?(uri.scheme)
-
-      raise ArgumentError, "expected a postgresql:// or postgres:// URL, got #{uri.scheme}://"
+    def ssl_sni(value)
+      case value
+      when nil, true, '1' then '1'
+      when false, '0'     then '0'
+      else raise ArgumentError, "invalid sslsni value: #{value.inspect}"
+      end
     end
 
     # Whole seconds, or nil for no limit.
@@ -124,20 +157,6 @@ module PostgreSQL
 
       seconds = Integer(value)
       seconds if seconds.positive?
-    end
-
-    def url_options(url)
-      return {} if url.nil?
-
-      uri = parse_url(url)
-      from_authority = {
-        database: decode(uri.path.delete_prefix('/')),
-        host: decode(uri.hostname),
-        password: decode(uri.password),
-        port: uri.port,
-        user: decode(uri.user)
-      }
-      from_authority.compact.merge(query_options(uri.query))
     end
   end
 end

@@ -273,6 +273,235 @@ RSpec.describe PostgreSQL::Connection, :server do
     end
   end
 
+  describe 'TLS' do
+    def ssl_in_use(connection) = connection.query('select ssl from pg_stat_ssl where pid = pg_backend_pid()').rows
+
+    it 'uses TLS by default when the server offers it' do
+      connection = described_class.new(**server_options)
+
+      expect([connection.ssl?, ssl_in_use(connection)]).to eq([true, [['t']]])
+    ensure
+      connection&.close
+    end
+
+    it 'does not use TLS when sslmode is disable' do
+      connection = described_class.new(**server_options(sslmode: 'disable'))
+
+      expect([connection.ssl?, ssl_in_use(connection)]).to eq([false, [['f']]])
+    ensure
+      connection&.close
+    end
+
+    it 'does not use TLS over a Unix socket, even when it is required, like libpq' do
+      connection = described_class.new(**server_options(host: server.socket_directory, sslmode: 'require'))
+
+      expect(connection.ssl?).to be(false)
+    ensure
+      connection&.close
+    end
+
+    it 'raises a ConnectionError when TLS is required and the server refuses it' do
+      refusing = TLSRefusingServer.new
+
+      expect { described_class.new(**server_options(port: refusing.port, sslmode: 'require', connect_timeout: 2)) }
+        .to raise_error(PostgreSQL::ConnectionError, /server does not support SSL, but SSL was required/)
+    ensure
+      refusing&.stop
+    end
+
+    describe 'checking the server certificate' do
+      def connect(**) = described_class.new(**server_options(**))
+
+      let(:missing_file) { File.join(server.directory, 'missing.crt') }
+
+      it 'checks the certificate and host name with verify-full' do
+        connection = connect(sslmode: 'verify-full')
+
+        expect(connection.ssl?).to be(true)
+      ensure
+        connection&.close
+      end
+
+      it 'raises a ConnectionError with verify-full when the certificate is for another host' do
+        expect { connect(host: 'localhost', sslmode: 'verify-full') }
+          .to raise_error(PostgreSQL::ConnectionError,
+                          /server certificate for "127\.0\.0\.1" does not match host name "localhost"/)
+      end
+
+      it 'checks the certificate but not the host name with verify-ca' do
+        connection = connect(host: 'localhost', sslmode: 'verify-ca')
+
+        expect(connection.ssl?).to be(true)
+      ensure
+        connection&.close
+      end
+
+      it 'raises a ConnectionError when an authority in sslrootcert did not sign the certificate' do
+        expect { connect(sslmode: 'verify-ca', sslrootcert: server.certificates.unrelated_authority_path) }
+          .to raise_error(PostgreSQL::ConnectionError, /certificate verify failed/)
+      end
+
+      it 'raises a ConnectionError when verifying without an sslrootcert file, in words like libpq\'s' do
+        expect { connect(sslmode: 'verify-ca', sslrootcert: missing_file) }
+          .to raise_error(PostgreSQL::ConnectionError, /root certificate file "#{missing_file}" does not exist/)
+      end
+
+      it 'checks the certificate with require when the sslrootcert file exists, like libpq' do
+        expect { connect(sslmode: 'require', sslrootcert: server.certificates.unrelated_authority_path) }
+          .to raise_error(PostgreSQL::ConnectionError, /certificate verify failed/)
+      end
+
+      it 'does not check the certificate with require when there is no sslrootcert file' do
+        connection = connect(sslmode: 'require', sslrootcert: missing_file)
+
+        expect(connection.ssl?).to be(true)
+      ensure
+        connection&.close
+      end
+
+      it "checks the certificate with the system's roots when sslrootcert is system" do
+        expect { connect(sslrootcert: 'system') }
+          .to raise_error(PostgreSQL::ConnectionError, /certificate verify failed/)
+      end
+    end
+
+    describe 'client certificates' do
+      def cert_options(**)
+        server_options(user: server.cert_user,
+                       sslcert: server.certificates.client_certificate_path,
+                       sslkey: server.certificates.client_key_path,
+                       sslmode: 'require',
+                       **)
+      end
+
+      let(:missing_file) { File.join(server.directory, 'missing') }
+
+      it 'logs in with a client certificate' do
+        connection = described_class.new(**cert_options)
+
+        expect(connection.query('select current_user').rows).to eq([[server.cert_user]])
+      ensure
+        connection&.close
+      end
+
+      it 'sends no certificate when the sslcert file does not exist' do
+        expect { described_class.new(**cert_options(sslcert: missing_file)) }
+          .to raise_error(PostgreSQL::ServerError, /connection requires a valid client certificate/)
+      end
+
+      it "raises a ConnectionError when there's a certificate but no key, in words like libpq's" do
+        expect { described_class.new(**cert_options(sslkey: missing_file)) }
+          .to raise_error(PostgreSQL::ConnectionError,
+                          /certificate present, but not private key file "#{missing_file}"/)
+      end
+
+      it 'raises a ConnectionError when others can read the key file, like libpq' do
+        open_key = File.join(server.directory, 'open.key')
+        FileUtils.cp(server.certificates.client_key_path, open_key)
+        File.chmod(0o644, open_key)
+
+        expect { described_class.new(**cert_options(sslkey: open_key)) }
+          .to raise_error(PostgreSQL::ConnectionError, /private key file "#{open_key}" has group or world access/)
+      end
+    end
+
+    describe 'trying again, like libpq' do
+      def connect(**) = described_class.new(**server_options(**))
+
+      it 'tries TLS when the server rejects a connection without it and sslmode is allow' do
+        connection = connect(user: server.tls_user, sslmode: 'allow')
+
+        expect(connection.ssl?).to be(true)
+      ensure
+        connection&.close
+      end
+
+      it 'tries without TLS first when sslmode is allow' do
+        connection = connect(sslmode: 'allow')
+
+        expect(connection.ssl?).to be(false)
+      ensure
+        connection&.close
+      end
+
+      it 'tries without TLS when the server rejects a connection with it and sslmode is prefer' do
+        connection = connect(user: server.plaintext_user, sslmode: 'prefer')
+
+        expect(connection.ssl?).to be(false)
+      ensure
+        connection&.close
+      end
+
+      it 'tries without TLS when the certificate fails its check and sslmode is prefer' do
+        connection = connect(sslmode: 'prefer', sslrootcert: server.certificates.unrelated_authority_path)
+
+        expect(connection.ssl?).to be(false)
+      ensure
+        connection&.close
+      end
+
+      it "doesn't try without TLS when it is required" do
+        expect { connect(user: server.plaintext_user, sslmode: 'require') }
+          .to raise_error(PostgreSQL::ServerError, /pg_hba\.conf rejects connection/)
+      end
+
+      it "doesn't try TLS when sslmode is disable" do
+        expect { connect(user: server.tls_user, sslmode: 'disable') }
+          .to raise_error(PostgreSQL::ServerError, /pg_hba\.conf rejects connection/)
+      end
+
+      it 'raises SSLError when TLS fails' do
+        expect { connect(sslmode: 'verify-ca', sslrootcert: server.certificates.unrelated_authority_path) }
+          .to raise_error(PostgreSQL::SSLError, /certificate verify failed/)
+      end
+    end
+
+    describe 'the TLS handshake' do
+      # What the client says in its handshake with a stand-in server.
+      def handshake(**)
+        recording = TLSRecordingServer.new(server.certificates)
+        begin
+          described_class.new(**server_options(port: recording.port, connect_timeout: 2, **))
+        rescue PostgreSQL::ConnectionError
+          # The stand-in hangs up after the handshake.
+        end
+        recording.stop
+      end
+
+      it 'sends the host name with SNI' do
+        expect(handshake(host: 'localhost').server_name).to eq('localhost')
+      end
+
+      it 'sends no SNI when sslsni is "0"' do
+        expect(handshake(host: 'localhost', sslsni: '0').server_name).to be_nil
+      end
+
+      it 'sends no SNI for an IP address, like libpq' do
+        expect(handshake(host: '127.0.0.1').server_name).to be_nil
+      end
+
+      it 'asks for the postgresql ALPN protocol, like libpq' do
+        expect(handshake.alpn_protocols).to eq(['postgresql'])
+      end
+    end
+
+    # What the client sends after a server without TLS refuses it: the
+    # protocol version from its StartupMessage, or nil.
+    def protocol_version_after_refusal(sslmode)
+      refusing = TLSRefusingServer.new
+      begin
+        described_class.new(**server_options(port: refusing.port, sslmode:, connect_timeout: 2))
+      rescue PostgreSQL::ConnectionError
+        # The stand-in hangs up after the StartupMessage.
+      end
+      refusing.stop.received&.byteslice(4, 4)&.unpack1('l>')
+    end
+
+    it 'carries on unencrypted when the server refuses TLS and sslmode is prefer' do
+      expect(protocol_version_after_refusal('prefer')).to eq(PostgreSQL::Protocol::VERSION_3_0)
+    end
+  end
+
   it 'connects over a Unix socket' do
     connection = described_class.new(**server_options(host: server.socket_directory))
 
@@ -293,6 +522,53 @@ RSpec.describe PostgreSQL::Connection, :server do
 
     expect { described_class.new(**server_options(port:)) }
       .to raise_error(PostgreSQL::ConnectionError, /127\.0\.0\.1:#{port}/)
+  end
+
+  # Accepts one connection on listener, reads what the client sends, resets
+  # the connection, then stops listening.
+  def reset_connection(listener)
+    Thread.new do
+      client = listener.accept
+      client.readpartial(1024)
+      client.setsockopt(Socket::SOL_SOCKET, Socket::SO_LINGER, [1, 0].pack('ii'))
+      client.close
+    ensure
+      listener.close
+    end
+  end
+
+  it 'raises a ConnectionError when the server resets the connection' do
+    listener = TCPServer.new('127.0.0.1', 0)
+    resetter = reset_connection(listener)
+
+    expect { described_class.new(**server_options(port: listener.addr[1], sslmode: 'disable', connect_timeout: 2)) }
+      .to raise_error(PostgreSQL::ConnectionError, /server closed the connection unexpectedly/)
+  ensure
+    resetter&.join(5)
+  end
+
+  # Accepts one connection on listener, agrees to TLS, then says nothing more
+  # until the client hangs up.
+  def go_quiet_after_agreeing_to_tls(listener)
+    Thread.new do
+      client = listener.accept
+      client.read(8)
+      client.write('S')
+      client.read
+    ensure
+      client&.close
+      listener.close
+    end
+  end
+
+  it 'gives up after connect_timeout when the server agrees to TLS, then goes quiet' do
+    listener = TCPServer.new('127.0.0.1', 0)
+    quiet = go_quiet_after_agreeing_to_tls(listener)
+
+    expect { described_class.new(**server_options(port: listener.addr[1], sslmode: 'require', connect_timeout: 1)) }
+      .to raise_error(PostgreSQL::ConnectionError, /timeout expired/)
+  ensure
+    quiet&.join(5)
   end
 
   it 'gives up after connect_timeout when the server never answers startup' do

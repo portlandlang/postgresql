@@ -232,6 +232,123 @@ RSpec.describe PostgreSQL::ConnectionSettings do
     end
   end
 
+  describe 'sslmode' do
+    let(:environment) { { 'USER' => 'alice' } }
+
+    it 'prefers TLS by default, like libpq' do
+      expect(described_class.new(environment:).sslmode).to eq('prefer')
+    end
+
+    it 'takes a keyword option' do
+      expect(described_class.new(environment:, sslmode: 'verify-full').sslmode).to eq('verify-full')
+    end
+
+    it 'reads the sslmode URL parameter' do
+      settings = described_class.new(environment:, url: 'postgresql://db.example.com/shop?sslmode=require')
+
+      expect(settings.sslmode).to eq('require')
+    end
+
+    it 'reads PGSSLMODE' do
+      expect(described_class.new(environment: environment.merge('PGSSLMODE' => 'disable')).sslmode).to eq('disable')
+    end
+
+    it "rejects a mode libpq doesn't have, in libpq's words" do
+      expect { described_class.new(environment:, sslmode: 'always') }
+        .to raise_error(ArgumentError, 'invalid sslmode value: "always"')
+    end
+  end
+
+  describe 'sslrootcert' do
+    let(:environment) { { 'HOME' => '/home/alice', 'USER' => 'alice' } }
+
+    it "is ~/.postgresql/root.crt by default, like libpq's" do
+      expect(described_class.new(environment:).sslrootcert).to eq('/home/alice/.postgresql/root.crt')
+    end
+
+    it 'takes a keyword option' do
+      expect(described_class.new(environment:, sslrootcert: '/etc/ca.crt').sslrootcert).to eq('/etc/ca.crt')
+    end
+
+    it 'reads the sslrootcert URL parameter' do
+      settings = described_class.new(environment:, url: 'postgresql://db.example.com/shop?sslrootcert=/etc/ca.crt')
+
+      expect(settings.sslrootcert).to eq('/etc/ca.crt')
+    end
+
+    it 'reads PGSSLROOTCERT' do
+      settings = described_class.new(environment: environment.merge('PGSSLROOTCERT' => '/etc/ca.crt'))
+
+      expect(settings.sslrootcert).to eq('/etc/ca.crt')
+    end
+
+    it 'makes verify-full the default sslmode when it is "system", like libpq' do
+      expect(described_class.new(environment:, sslrootcert: 'system').sslmode).to eq('verify-full')
+    end
+
+    it 'rejects a weaker sslmode with "system", in libpq\'s words' do
+      expect { described_class.new(environment:, sslrootcert: 'system', sslmode: 'require') }
+        .to raise_error(ArgumentError, 'weak sslmode "require" may not be used with sslrootcert=system ' \
+                                       '(use "verify-full")')
+    end
+  end
+
+  describe 'sslcert and sslkey' do
+    let(:environment) { { 'HOME' => '/home/alice', 'USER' => 'alice' } }
+
+    it "are ~/.postgresql/postgresql.crt and .key by default, like libpq's" do
+      expect(described_class.new(environment:)).to have_attributes(
+        sslcert: '/home/alice/.postgresql/postgresql.crt',
+        sslkey: '/home/alice/.postgresql/postgresql.key'
+      )
+    end
+
+    it 'take keyword options' do
+      expect(described_class.new(environment:, sslcert: '/etc/client.crt', sslkey: '/etc/client.key'))
+        .to have_attributes(sslcert: '/etc/client.crt', sslkey: '/etc/client.key')
+    end
+
+    it 'read the sslcert and sslkey URL parameters' do
+      url = 'postgresql://db.example.com/shop?sslcert=/etc/client.crt&sslkey=/etc/client.key'
+
+      expect(described_class.new(environment:, url:))
+        .to have_attributes(sslcert: '/etc/client.crt', sslkey: '/etc/client.key')
+    end
+
+    it 'read PGSSLCERT and PGSSLKEY' do
+      variables = { 'PGSSLCERT' => '/etc/client.crt', 'PGSSLKEY' => '/etc/client.key' }
+
+      expect(described_class.new(environment: environment.merge(variables)))
+        .to have_attributes(sslcert: '/etc/client.crt', sslkey: '/etc/client.key')
+    end
+  end
+
+  describe 'sslsni' do
+    let(:environment) { { 'USER' => 'alice' } }
+
+    it 'is on ("1") by default, like libpq' do
+      expect(described_class.new(environment:).sslsni).to eq('1')
+    end
+
+    it 'takes "0", or false, to turn it off' do
+      expect([described_class.new(environment:, sslsni: '0'), described_class.new(environment:, sslsni: false)])
+        .to all(have_attributes(sslsni: '0'))
+    end
+
+    it 'reads the sslsni URL parameter' do
+      expect(described_class.new(environment:, url: 'postgresql://db.example.com/shop?sslsni=0').sslsni).to eq('0')
+    end
+
+    it 'reads PGSSLSNI' do
+      expect(described_class.new(environment: environment.merge('PGSSLSNI' => '0')).sslsni).to eq('0')
+    end
+
+    it 'rejects other values' do
+      expect { described_class.new(environment:, sslsni: 'maybe') }
+        .to raise_error(ArgumentError, 'invalid sslsni value: "maybe"')
+    end
+  end
+
   describe '#startup_parameters' do
     it 'lists the parameters that have values' do
       settings = described_class.new(user: 'alice', database: 'shop')

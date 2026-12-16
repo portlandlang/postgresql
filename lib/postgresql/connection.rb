@@ -50,17 +50,46 @@ module PostgreSQL
       response.result
     end
 
+    # Whether the connection is encrypted with TLS.
+    def ssl? = @channel.ssl?
+
     private
 
-    # Opens the socket and finishes startup, within settings.connect_timeout.
+    # Connects as the settings say, all within settings.connect_timeout. As
+    # in libpq, sslmode allow or prefer tries once more, with TLS the other
+    # way round, if the server rejects the connection or TLS fails. The last
+    # attempt's error is the one raised.
     def connect
       deadline = Deadline.new(settings.connect_timeout)
-      socket = SocketOpener.new(settings).open(timeout: deadline.remaining)
+      tls_attempts = TLSNegotiator.new(settings).attempts
+      tls_attempts.each_with_index do |tls, index|
+        return attempt(deadline, tls:)
+      rescue ServerError, SSLError
+        raise if index == tls_attempts.size - 1
+      end
+    end
+
+    # Opens the socket, starts TLS if tls, and finishes startup.
+    def attempt(deadline, tls:)
+      socket = open_socket(deadline, tls:)
       @channel = Channel.new(socket)
       start(deadline)
     rescue IO::TimeoutError
       socket&.close
       raise ConnectionError, "connection to #{settings.address} failed: timeout expired"
+    rescue StandardError
+      socket&.close
+      raise
+    end
+
+    # The socket to talk over, encrypted if tls. Closed if TLS can't be
+    # started.
+    def open_socket(deadline, tls:)
+      socket = SocketOpener.new(settings).open(timeout: deadline.remaining)
+      return socket unless tls
+
+      socket.timeout = deadline.remaining
+      TLSNegotiator.new(settings).negotiate(socket)
     rescue StandardError
       socket&.close
       raise

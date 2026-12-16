@@ -6,6 +6,10 @@ module PostgreSQL
   # Couldn't reach the server, or lost the connection to it.
   class ConnectionError < Error; end
 
+  # Couldn't start TLS: the server wouldn't when it was required, the
+  # handshake failed, or the server's certificate didn't pass its checks.
+  class SSLError < ConnectionError; end
+
   # The server sent something that doesn't follow the protocol.
   class ProtocolError < Error; end
 

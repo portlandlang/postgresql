@@ -8,6 +8,9 @@ module PostgreSQL
     # Protocol version numbers, as sent in StartupMessage: major in the high
     # 16 bits, minor in the low 16.
     VERSION_3_0 = (3 << 16) | 0
+
+    # Sent where the protocol version goes, to ask for TLS instead.
+    SSL_REQUEST_CODE = (1234 << 16) | 5679
   end
 end
 
@@ -37,5 +40,6 @@ require_relative 'protocol/frontend/password_message'
 require_relative 'protocol/frontend/query'
 require_relative 'protocol/frontend/sasl_initial_response'
 require_relative 'protocol/frontend/sasl_response'
+require_relative 'protocol/frontend/ssl_request'
 require_relative 'protocol/frontend/startup_message'
 require_relative 'protocol/frontend/terminate'

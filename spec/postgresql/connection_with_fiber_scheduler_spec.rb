@@ -24,6 +24,12 @@ RSpec.describe PostgreSQL::Connection, :server do
       expect(elapsed { sleep_on_three_connections }).to be < 1.0
     end
 
+    it 'connects with TLS' do
+      ssl = Async { PostgreSQL.connect(**server_options(sslmode: 'verify-full'), &:ssl?) }.wait
+
+      expect(ssl).to be(true)
+    end
+
     it 'returns the same results as without one' do
       rows = Async { PostgreSQL.connect(**server_options) { it.query('select 1 as one').to_a } }.wait
 
