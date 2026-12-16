@@ -10,3 +10,4 @@
 - Return text in the connection's client encoding: row values, column names, command tags, parameters, error and notice fields. `Connection#encoding` is the matching Ruby Encoding. Queries are converted to it, and it follows `SET client_encoding`. `SQL_ASCII` gives binary strings.
 - Add `Connection#on_notice` to handle server notices as `PostgreSQL::Notice`s. By default they're printed to stderr, like libpq does.
 - Connect over a Unix socket when `host` is a directory (e.g. `host: '/tmp'`, or `?host=/tmp` in a URL), using its `.s.PGSQL.<port>` socket. With no host, connect to the local Unix socket like libpq does, looking in `/run/postgresql`, `/var/run/postgresql` and `/tmp`.
+- Read `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE` and `PGAPPNAME` as defaults, like libpq: keyword options win over the URL, which wins over the environment. Empty variables are ignored.
