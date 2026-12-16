@@ -32,6 +32,7 @@ module PostgreSQL
         when '1' then Backend::ParseComplete.new
         when '2' then Backend::BindComplete.new
         when '3' then Backend::CloseComplete.new
+        when 'A' then notification_response(payload)
         when 'C' then Backend::CommandComplete.new(tag: text(payload.cstring))
         when 'D' then data_row(payload)
         when 'E' then Backend::ErrorResponse.new(fields: error_fields(payload))
@@ -108,6 +109,12 @@ module PostgreSQL
       # The secret key is 4 bytes in protocol 3.0, and up to 256 in 3.2.
       def backend_key_data(payload)
         Backend::BackendKeyData.new(process_id: payload.int32, secret_key: payload.rest)
+      end
+
+      def notification_response(payload)
+        Backend::NotificationResponse.new(process_id: payload.int32,
+                                          channel: text(payload.cstring),
+                                          payload: text(payload.cstring))
       end
 
       def parameter_status(payload)
