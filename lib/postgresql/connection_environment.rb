@@ -25,6 +25,7 @@ module PostgreSQL
       sslnegotiation: 'PGSSLNEGOTIATION',
       sslrootcert: 'PGSSLROOTCERT',
       sslsni: 'PGSSLSNI',
+      target_session_attrs: 'PGTARGETSESSIONATTRS',
       user: 'PGUSER'
     }.freeze
 

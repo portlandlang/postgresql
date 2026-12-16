@@ -63,13 +63,13 @@ module PostgreSQL
       raise ProtocolError, 'invalid SCRAM exchange state' unless @auth_message
 
       error = server_final_message[/\Ae=(.*)\z/, 1]
-      raise ConnectionError, "error received from server in SCRAM exchange: #{error}" if error
+      raise AuthenticationError, "error received from server in SCRAM exchange: #{error}" if error
 
       signature = server_signature(*attributes(server_final_message, names: %w[v]))
       expected = hmac(@server_key, @auth_message)
       return if @crypto.secure_compare(expected, signature)
 
-      raise ConnectionError, 'incorrect server signature'
+      raise AuthenticationError, 'incorrect server signature'
     end
 
     private
@@ -93,7 +93,7 @@ module PostgreSQL
     def check_nonce(nonce)
       return if nonce.length > @client_nonce.length && nonce.start_with?(@client_nonce)
 
-      raise ConnectionError, 'invalid SCRAM response (nonce mismatch)'
+      raise AuthenticationError, 'invalid SCRAM response (nonce mismatch)'
     end
 
     def client_first_message_bare = "n=#{@user},r=#{@client_nonce}"

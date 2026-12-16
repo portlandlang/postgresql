@@ -24,6 +24,7 @@ module PostgreSQL
       'sslnegotiation' => :sslnegotiation,
       'sslrootcert' => :sslrootcert,
       'sslsni' => :sslsni,
+      'target_session_attrs' => :target_session_attrs,
       'user' => :user
     }.freeze
 

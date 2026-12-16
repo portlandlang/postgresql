@@ -20,6 +20,7 @@ module PostgreSQL
     :sslnegotiation,
     :sslrootcert,
     :sslsni,
+    :target_session_attrs,
     :user
   )
 
@@ -49,19 +50,19 @@ module PostgreSQL
       sslnegotiation: nil,
       sslrootcert: nil,
       sslsni: nil,
+      target_session_attrs: nil,
       user: nil
     }.freeze
-
-    # Where PostgreSQL builds put their Unix sockets: Debian and others, then
-    # PostgreSQL's own default. libpq has one of these compiled in; we look for
-    # a socket in each, and fall back to the last.
-    SOCKET_DIRECTORIES = %w[/run/postgresql /var/run/postgresql /tmp].freeze
 
     # Options are the members: application_name, channel_binding,
     # connect_timeout, database, host, max_protocol_version,
     # min_protocol_version, passfile, password, port, service, servicefile,
-    # sslcert, sslkey, sslmode, sslnegotiation, sslrootcert, sslsni, user.
-    # Unknown options raise ArgumentError.
+    # sslcert, sslkey, sslmode, sslnegotiation, sslrootcert, sslsni,
+    # target_session_attrs, user. Unknown options raise ArgumentError.
+    #
+    # host and port can be comma-separated lists, of servers to try in
+    # order, as in libpq. A port list has one port for each host, or one for
+    # all of them.
     #
     # channel_binding is libpq's: "prefer" (the default) binds SCRAM
     # authentication to the TLS connection when it can, "require" fails when
@@ -101,12 +102,16 @@ module PostgreSQL
     # sslsni is "1" (or true) to send the host name with SNI, as libpq does by
     # default, or "0" (or false) not to. It's never sent for an IP address.
     #
+    # target_session_attrs is the kind of session to accept, "any" by
+    # default; see TargetSessionAttrs. A server whose session isn't is passed
+    # over for the next.
+    #
     # As in libpq, options win over the URL, which wins over the service,
     # which wins over environment variables (PGHOST, PGPORT, PGUSER,
     # PGPASSWORD, PGDATABASE, PGAPPNAME, PGCHANNELBINDING, PGCONNECT_TIMEOUT,
     # PGMAXPROTOCOLVERSION, PGMINPROTOCOLVERSION, PGPASSFILE, PGSERVICE,
     # PGSERVICEFILE, PGSSLCERT, PGSSLKEY, PGSSLMODE, PGSSLNEGOTIATION,
-    # PGSSLROOTCERT, PGSSLSNI). Pass an environment other than ENV to read
+    # PGSSLROOTCERT, PGSSLSNI, PGTARGETSESSIONATTRS). Pass an environment other than ENV to read
     # them, USER, HOME and PGSYSCONFDIR from elsewhere.
     def initialize(environment: ENV, url: nil, **options)
       environment = ConnectionEnvironment.new(environment)
@@ -132,6 +137,13 @@ module PostgreSQL
     # The Unix socket's path, or nil for a TCP host.
     def socket_path = (File.join(host, ".s.PGSQL.#{port}") if unix_socket?)
 
+    # These settings for just server, one of #servers, with nothing else
+    # looked up again.
+    def for_server(server) = self.class.new(environment: {}, **to_h, host: server.host, port: server.port, service: nil)
+
+    # The servers to try, in order: a Server for each host.
+    def servers = ServerList.new(host:, port:).servers
+
     # The protocol version to ask for, encoded as in StartupMessage.
     def protocol_version = ProtocolVersions::CODES.fetch(max_protocol_version)
 
@@ -147,15 +159,22 @@ module PostgreSQL
 
     # The settings that need converting, checking or defaulting from others.
     def checked(settings, environment)
-      port = Integer(settings[:port])
       {
         connect_timeout: time_limit(settings[:connect_timeout]),
-        host: settings[:host] || default_host(port),
         passfile: settings[:passfile] || environment.home_file('.pgpass'),
-        port:,
+        target_session_attrs: TargetSessionAttrs.new(settings[:target_session_attrs]).value,
         **identity(settings, environment),
+        **server_settings(settings),
         **SSLOptions.new(settings, environment:).to_h
       }
+    end
+
+    # host and port, with defaults filled in. With several servers, each is
+    # a comma-separated list; with one, port is an Integer.
+    def server_settings(settings)
+      servers = ServerList.new(host: settings[:host], port: settings[:port]).servers
+      ports = servers.map(&:port)
+      { host: servers.map(&:host).join(','), port: ports.one? ? ports.first : ports.join(',') }
     end
 
     # The user, from USER by default, and the database, named after the user
@@ -163,10 +182,6 @@ module PostgreSQL
     def identity(settings, environment)
       user = settings[:user] || environment.user
       { database: settings[:database] || user, user: }
-    end
-
-    def default_host(port)
-      SOCKET_DIRECTORIES.find { File.socket?(File.join(it, ".s.PGSQL.#{port}")) } || SOCKET_DIRECTORIES.last
     end
 
     # Whole seconds, or nil for no limit.
