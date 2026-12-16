@@ -33,6 +33,6 @@ module PostgreSQL
     end
 
     # Runs it with params, like Connection#query, and returns a Result.
-    def query(*params) = @session.query_prepared(name, params)
+    def query(*params) = @session.query(self, params)
   end
 end

@@ -41,10 +41,13 @@ module PostgreSQL
 
     # The last statement's Result, like libpq's PQexec. Raises the error if
     # the server reported one.
-    def result
+    def result = results.last
+
+    # Each statement's Result. Raises the error if the server reported one.
+    def results
       raise @error if @error
 
-      @results.last
+      @results
     end
   end
 end
