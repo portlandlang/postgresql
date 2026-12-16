@@ -24,12 +24,17 @@ SESSIONS = {
   'multiple_statements' => 'select 1; select 2',
   'notice' => "do $$ begin raise notice 'hello'; end $$",
   'rows' => "select * from (values (1, 'one'), (2, null)) as numbers(number, name)",
+  'scram_sha_256' => 'select 1',
   'simple_query' => 'select 1 as one'
 }.freeze
 
-# Sessions where psql logs in as the throwaway server's password_user, with
-# its password, instead of as the trusted postgres role.
-PASSWORD_SESSIONS = %w[cleartext_password].freeze
+# Sessions where psql logs in as one of the throwaway server's password roles,
+# with its password, instead of as the trusted postgres role: session name =>
+# role.
+PASSWORD_SESSIONS = {
+  'cleartext_password' => :password_user,
+  'scram_sha_256' => :scram_user
+}.freeze
 
 FIXTURES = File.expand_path('../spec/fixtures/sessions', __dir__)
 
@@ -61,9 +66,11 @@ end
 
 # The user and password psql logs in with for the session.
 def login(name:, server:)
-  return { user: server.password_user, password: server.password } if PASSWORD_SESSIONS.include?(name)
-
-  { user: server.user, password: nil }
+  case PASSWORD_SESSIONS[name]
+  when :password_user then { user: server.password_user, password: server.password }
+  when :scram_user    then { user: server.scram_user, password: server.password }
+  else { user: server.user, password: nil }
+  end
 end
 
 def run_psql(name:, port:, server:)

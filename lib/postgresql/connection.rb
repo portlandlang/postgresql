@@ -101,12 +101,16 @@ module PostgreSQL
 
     def startup_message(message, authenticator)
       case message
-      when Protocol::Backend::AuthenticationCleartextPassword then @channel.write(authenticator.response_to(message))
-      when Protocol::Backend::AuthenticationOk                then nil
-      when Protocol::Backend::BackendKeyData                  then @process_id = message.process_id
-      when Protocol::Backend::ErrorResponse                   then raise ServerError.for(message.fields)
+      when Protocol::Backend::Authentication then authenticate(message, authenticator)
+      when Protocol::Backend::BackendKeyData then @process_id = message.process_id
+      when Protocol::Backend::ErrorResponse  then raise ServerError.for(message.fields)
       else raise ProtocolError, "unexpected #{message.class.name} during startup"
       end
+    end
+
+    def authenticate(request, authenticator)
+      response = authenticator.response_to(request)
+      @channel.write(response) if response
     end
   end
 end

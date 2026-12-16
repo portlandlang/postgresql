@@ -96,6 +96,24 @@ RSpec.describe PostgreSQL::Protocol::Decoder do
     expect(query_response('empty_query')).to eq([PostgreSQL::Protocol::Backend::EmptyQueryResponse.new, ready])
   end
 
+  it 'decodes a SCRAM-SHA-256 exchange' do
+    File.open(session_path('scram_sha_256', :backend), 'rb') do |io|
+      reader = PostgreSQL::Protocol::Reader.new(io, decoder: described_class.new)
+      messages = Array.new(4) { reader.read_message }
+
+      expect(messages).to match(
+        [
+          PostgreSQL::Protocol::Backend::AuthenticationSASL.new(mechanisms: ['SCRAM-SHA-256']),
+          an_object_having_attributes(class: PostgreSQL::Protocol::Backend::AuthenticationSASLContinue,
+                                      data: start_with('r=')),
+          an_object_having_attributes(class: PostgreSQL::Protocol::Backend::AuthenticationSASLFinal,
+                                      data: start_with('v=')),
+          PostgreSQL::Protocol::Backend::AuthenticationOk.new
+        ]
+      )
+    end
+  end
+
   it 'decodes a request for a cleartext password, then the server accepting it' do
     File.open(session_path('cleartext_password', :backend), 'rb') do |io|
       reader = PostgreSQL::Protocol::Reader.new(io, decoder: described_class.new)

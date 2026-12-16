@@ -29,6 +29,7 @@ class ThrowawayServer
 
   def password      = password_roles.password
   def password_user = password_roles.password_user
+  def scram_user    = password_roles.scram_user
 
   # The directory holding the server's Unix socket.
   def socket_directory = directory

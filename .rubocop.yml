@@ -25,6 +25,7 @@ RSpec/SpecFilePathFormat:
   CustomTransform:
     OpenSSLCrypto: openssl_crypto
     PostgreSQL: postgresql
+    SASLprep: sasl_prep
 
 Style/StringLiterals:
   EnforcedStyle: single_quotes
