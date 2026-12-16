@@ -18,6 +18,8 @@ module PostgreSQL
       passfile
       password
       port
+      service
+      servicefile
       sslcert
       sslkey
       sslmode

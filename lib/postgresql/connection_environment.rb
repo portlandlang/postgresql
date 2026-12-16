@@ -17,6 +17,8 @@ module PostgreSQL
       passfile: 'PGPASSFILE',
       password: 'PGPASSWORD',
       port: 'PGPORT',
+      service: 'PGSERVICE',
+      servicefile: 'PGSERVICEFILE',
       sslcert: 'PGSSLCERT',
       sslkey: 'PGSSLKEY',
       sslmode: 'PGSSLMODE',
@@ -48,6 +50,12 @@ module PostgreSQL
 
     # A file in ~/.postgresql, where libpq looks for TLS files by default.
     def postgresql_file(name) = home_file(File.join('.postgresql', name))
+
+    # Where the system's pg_service.conf is, from PGSYSCONFDIR, or nil.
+    def system_config_directory
+      directory = @variables['PGSYSCONFDIR']
+      directory unless directory.nil? || directory.empty?
+    end
 
     def user = @variables.fetch('USER') { raise ArgumentError, 'no user given, and USER is not set' }
   end

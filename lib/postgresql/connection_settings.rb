@@ -12,6 +12,8 @@ module PostgreSQL
     :passfile,
     :password,
     :port,
+    :service,
+    :servicefile,
     :sslcert,
     :sslkey,
     :sslmode,
@@ -39,6 +41,8 @@ module PostgreSQL
       passfile: nil,
       password: nil,
       port: 5432,
+      service: nil,
+      servicefile: nil,
       sslcert: nil,
       sslkey: nil,
       sslmode: nil,
@@ -55,9 +59,9 @@ module PostgreSQL
 
     # Options are the members: application_name, channel_binding,
     # connect_timeout, database, host, max_protocol_version,
-    # min_protocol_version, passfile, password, port, sslcert, sslkey,
-    # sslmode, sslnegotiation, sslrootcert, sslsni, user. Unknown options
-    # raise ArgumentError.
+    # min_protocol_version, passfile, password, port, service, servicefile,
+    # sslcert, sslkey, sslmode, sslnegotiation, sslrootcert, sslsni, user.
+    # Unknown options raise ArgumentError.
     #
     # channel_binding is libpq's: "prefer" (the default) binds SCRAM
     # authentication to the TLS connection when it can, "require" fails when
@@ -74,6 +78,10 @@ module PostgreSQL
     #
     # passfile is a PasswordFile to look the password up in when the server
     # asks for one and none was given, ~/.pgpass by default, as in libpq.
+    #
+    # service names a section of a connection service file to take settings
+    # from; see ConnectionService for where it's looked for. servicefile is
+    # the user's service file, ~/.pg_service.conf by default.
     #
     # sslcert and sslkey are the files of a client certificate and its key,
     # sent if the certificate file exists. By default they're
@@ -93,16 +101,19 @@ module PostgreSQL
     # sslsni is "1" (or true) to send the host name with SNI, as libpq does by
     # default, or "0" (or false) not to. It's never sent for an IP address.
     #
-    # As in libpq, options win over the URL, which wins over environment
-    # variables (PGHOST, PGPORT, PGUSER, PGPASSWORD, PGDATABASE, PGAPPNAME,
-    # PGCHANNELBINDING, PGCONNECT_TIMEOUT, PGMAXPROTOCOLVERSION,
-    # PGMINPROTOCOLVERSION, PGPASSFILE, PGSSLCERT, PGSSLKEY, PGSSLMODE,
-    # PGSSLNEGOTIATION, PGSSLROOTCERT, PGSSLSNI). Pass an environment other
-    # than ENV to read them, USER and HOME from elsewhere.
+    # As in libpq, options win over the URL, which wins over the service,
+    # which wins over environment variables (PGHOST, PGPORT, PGUSER,
+    # PGPASSWORD, PGDATABASE, PGAPPNAME, PGCHANNELBINDING, PGCONNECT_TIMEOUT,
+    # PGMAXPROTOCOLVERSION, PGMINPROTOCOLVERSION, PGPASSFILE, PGSERVICE,
+    # PGSERVICEFILE, PGSSLCERT, PGSSLKEY, PGSSLMODE, PGSSLNEGOTIATION,
+    # PGSSLROOTCERT, PGSSLSNI). Pass an environment other than ENV to read
+    # them, USER, HOME and PGSYSCONFDIR from elsewhere.
     def initialize(environment: ENV, url: nil, **options)
       environment = ConnectionEnvironment.new(environment)
       url_options = url ? ConnectionURL.new(url).options : {}
-      settings = DEFAULTS.merge(environment.options, url_options, options.compact)
+      given = environment.options.merge(url_options, options.compact)
+      service = ConnectionService.new(given[:service], servicefile: given[:servicefile], environment:)
+      settings = DEFAULTS.merge(environment.options, service.options, url_options, options.compact)
       super(**settings, **checked(settings, environment), **ProtocolVersions.new(settings).to_h)
     end
 
