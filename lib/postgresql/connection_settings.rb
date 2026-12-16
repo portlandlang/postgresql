@@ -3,7 +3,7 @@
 require 'uri'
 
 module PostgreSQL
-  ConnectionSettings = Data.define(:application_name, :connect_timeout, :database, :host, :port, :user)
+  ConnectionSettings = Data.define(:application_name, :connect_timeout, :database, :host, :password, :port, :user)
 
   # Where to connect, and as whom. Built from keyword options, a
   # postgresql:// URL, or both; keyword options win over the URL. Missing
@@ -17,6 +17,7 @@ module PostgreSQL
       connect_timeout: nil,
       database: nil,
       host: nil,
+      password: nil,
       port: 5432,
       user: nil
     }.freeze
@@ -27,6 +28,7 @@ module PostgreSQL
       connect_timeout: 'PGCONNECT_TIMEOUT',
       database: 'PGDATABASE',
       host: 'PGHOST',
+      password: 'PGPASSWORD',
       port: 'PGPORT',
       user: 'PGUSER'
     }.freeze
@@ -36,17 +38,17 @@ module PostgreSQL
     # a socket in each, and fall back to the last.
     SOCKET_DIRECTORIES = %w[/run/postgresql /var/run/postgresql /tmp].freeze
 
-    URL_PARAMETERS = %w[application_name connect_timeout host port].freeze
+    URL_PARAMETERS = %w[application_name connect_timeout host password port].freeze
     URL_SCHEMES    = %w[postgres postgresql].freeze
 
     # Options are the members: application_name, connect_timeout, database,
-    # host, port, user. Unknown options raise ArgumentError.
+    # host, password, port, user. Unknown options raise ArgumentError.
     #
     # connect_timeout is the most seconds to spend connecting, startup
     # included. nil, zero or less waits indefinitely, as in libpq.
     #
     # As in libpq, options win over the URL, which wins over environment
-    # variables (PGHOST, PGPORT, PGUSER, PGDATABASE, PGAPPNAME,
+    # variables (PGHOST, PGPORT, PGUSER, PGPASSWORD, PGDATABASE, PGAPPNAME,
     # PGCONNECT_TIMEOUT). Pass an environment other than ENV to read them, and
     # USER, from elsewhere.
     def initialize(environment: ENV, url: nil, **options)
@@ -57,6 +59,15 @@ module PostgreSQL
       connect_timeout = time_limit(settings[:connect_timeout])
       super(**settings, connect_timeout:, database: settings[:database] || user, host:, port:, user:)
     end
+
+    # Like Data's, but with the password filtered out, so it doesn't end up in
+    # logs or error reports.
+    def inspect
+      shown = to_h.transform_values(&:inspect)
+      shown[:password] = '[FILTERED]' if password
+      "#<data #{self.class.name} #{shown.map { |name, value| "#{name}=#{value}" }.join(', ')}>"
+    end
+    alias to_s inspect
 
     # Where the server is, for messages: host:port, or the socket's path.
     def address = unix_socket? ? "socket \"#{socket_path}\"" : "#{host}:#{port}"
@@ -122,6 +133,7 @@ module PostgreSQL
       from_authority = {
         database: decode(uri.path.delete_prefix('/')),
         host: decode(uri.hostname),
+        password: decode(uri.password),
         port: uri.port,
         user: decode(uri.user)
       }

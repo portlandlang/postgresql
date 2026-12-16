@@ -152,6 +152,54 @@ RSpec.describe PostgreSQL::ConnectionSettings do
     end
   end
 
+  describe 'password' do
+    let(:environment) { { 'USER' => 'alice' } }
+
+    it 'has none by default' do
+      expect(described_class.new(environment:).password).to be_nil
+    end
+
+    it 'takes a keyword option' do
+      expect(described_class.new(environment:, password: 'swordfish').password).to eq('swordfish')
+    end
+
+    it 'reads a percent-encoded password from the URL' do
+      settings = described_class.new(environment:, url: 'postgresql://alice:sword%40fish@db.example.com/shop')
+
+      expect(settings.password).to eq('sword@fish')
+    end
+
+    it 'reads the password URL parameter' do
+      settings = described_class.new(environment:, url: 'postgresql://alice@db.example.com/shop?password=swordfish')
+
+      expect(settings.password).to eq('swordfish')
+    end
+
+    it 'reads PGPASSWORD' do
+      settings = described_class.new(environment: environment.merge('PGPASSWORD' => 'swordfish'))
+
+      expect(settings.password).to eq('swordfish')
+    end
+
+    it 'keeps it out of #inspect' do
+      expect(described_class.new(environment:, password: 'swordfish').inspect).not_to include('swordfish')
+    end
+
+    it 'shows that there is one in #inspect' do
+      expect(described_class.new(environment:, password: 'swordfish').inspect).to include('password=[FILTERED]')
+    end
+
+    it 'shows a missing one in #inspect' do
+      expect(described_class.new(environment:).inspect).to include('password=nil')
+    end
+
+    it 'keeps it out of the startup parameters' do
+      settings = described_class.new(environment:, password: 'swordfish')
+
+      expect(settings.startup_parameters).not_to have_key(:password)
+    end
+  end
+
   describe 'connect timeout' do
     let(:environment) { { 'USER' => 'alice' } }
 
