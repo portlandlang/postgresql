@@ -6,6 +6,10 @@ plugins:
   - rubocop-rake
   - rubocop-rspec
 
+RSpec/SpecFilePathFormat:
+  CustomTransform:
+    PostgreSQL: postgresql
+
 Style/StringLiterals:
   EnforcedStyle: single_quotes
 
