@@ -3,6 +3,7 @@
 require_relative 'postgresql/version'
 require_relative 'postgresql/errors'
 require_relative 'postgresql/protocol'
+require_relative 'postgresql/result'
 require_relative 'postgresql/connection_settings'
 require_relative 'postgresql/connection'
 
