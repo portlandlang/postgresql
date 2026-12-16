@@ -11,12 +11,21 @@ require_relative 'postgresql/query_response'
 require_relative 'postgresql/connection_settings'
 require_relative 'postgresql/deadline'
 require_relative 'postgresql/channel'
+require_relative 'postgresql/openssl_crypto'
 require_relative 'postgresql/authenticator'
 require_relative 'postgresql/socket_opener'
 require_relative 'postgresql/connection'
 
 # A PostgreSQL client, written in Ruby.
 module PostgreSQL
+  @crypto = OpenSSLCrypto.new
+
+  class << self
+    # Where password authentication gets SHA-256, HMAC and PBKDF2 from: an
+    # OpenSSLCrypto by default, or anything with the same methods.
+    attr_accessor :crypto
+  end
+
   # Opens a Connection. Takes a postgresql:// URL, keyword options (see
   # ConnectionSettings), or both.
   #

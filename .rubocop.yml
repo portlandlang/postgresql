@@ -23,6 +23,7 @@ Naming/RescuedExceptionsVariableName:
 
 RSpec/SpecFilePathFormat:
   CustomTransform:
+    OpenSSLCrypto: openssl_crypto
     PostgreSQL: postgresql
 
 Style/StringLiterals:
