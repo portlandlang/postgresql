@@ -547,6 +547,30 @@ RSpec.describe PostgreSQL::Connection, :server do
     resetter&.join(5)
   end
 
+  # Accepts one connection on listener, agrees to TLS, then says nothing more
+  # until the client hangs up.
+  def go_quiet_after_agreeing_to_tls(listener)
+    Thread.new do
+      client = listener.accept
+      client.read(8)
+      client.write('S')
+      client.read
+    ensure
+      client&.close
+      listener.close
+    end
+  end
+
+  it 'gives up after connect_timeout when the server agrees to TLS, then goes quiet' do
+    listener = TCPServer.new('127.0.0.1', 0)
+    quiet = go_quiet_after_agreeing_to_tls(listener)
+
+    expect { described_class.new(**server_options(port: listener.addr[1], sslmode: 'require', connect_timeout: 1)) }
+      .to raise_error(PostgreSQL::ConnectionError, /timeout expired/)
+  ensure
+    quiet&.join(5)
+  end
+
   it 'gives up after connect_timeout when the server never answers startup' do
     listener = TCPServer.new('127.0.0.1', 0)
     port = listener.addr[1]
