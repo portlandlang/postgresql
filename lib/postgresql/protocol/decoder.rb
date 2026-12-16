@@ -39,7 +39,7 @@ module PostgreSQL
         when 'I' then Backend::EmptyQueryResponse.new
         when 'K' then backend_key_data(payload)
         when 'N' then Backend::NoticeResponse.new(fields: error_fields(payload))
-        when 'R' then authentication(payload)
+        when 'R' then AuthenticationRequest.new(encoding:).decode(payload)
         when 'S' then parameter_status(payload)
         when 'T' then row_description(payload)
         when 'Z' then ready_for_query(payload)
@@ -82,28 +82,6 @@ module PostgreSQL
       def row_description(payload)
         fields = Array.new(payload.int16) { field_description(payload) }
         Backend::RowDescription.new(fields:)
-      end
-
-      def authentication(payload)
-        request = payload.int32
-        case request
-        when 0  then Backend::AuthenticationOk.new
-        when 3  then Backend::AuthenticationCleartextPassword.new
-        when 5  then Backend::AuthenticationMD5Password.new(salt: payload.bytes(4))
-        when 10 then Backend::AuthenticationSASL.new(mechanisms: sasl_mechanisms(payload))
-        when 11 then Backend::AuthenticationSASLContinue.new(data: payload.rest)
-        when 12 then Backend::AuthenticationSASLFinal.new(data: payload.rest)
-        else raise ProtocolError, "unsupported authentication request: #{request}"
-        end
-      end
-
-      # Names, each null-terminated, then an empty one.
-      def sasl_mechanisms(payload)
-        mechanisms = []
-        while (mechanism = text(payload.cstring)) != ''
-          mechanisms << mechanism
-        end
-        mechanisms
       end
 
       # The secret key is 4 bytes in protocol 3.0, and up to 256 in 3.2.
