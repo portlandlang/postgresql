@@ -1,12 +1,12 @@
 # frozen_string_literal: true
 
-# Roles on a ThrowawayServer that must log in with a password, where everyone
-# else is trusted. Each uses a different pg_hba.conf method:
+# Roles on a ThrowawayServer that can't just log in, where everyone else is
+# trusted. Each uses a different pg_hba.conf method:
 #
 # - md5_user:      "md5"
 # - password_user: "password", which sends the password in cleartext
 # - scram_user:    "scram-sha-256"
-class PasswordRoles
+class Roles
   MD5_USER      = 'md5_user'
   PASSWORD      = 'swordfish'
   PASSWORD_USER = 'password_user'

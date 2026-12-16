@@ -5,13 +5,13 @@ require 'open3'
 require 'socket'
 require 'tmpdir'
 require_relative 'certificates'
-require_relative 'password_roles'
+require_relative 'roles'
 
 # A PostgreSQL server for specs and fixture recording: a fresh cluster in a
 # temporary directory, on a free port, trusting every local connection as the
 # postgres role. It never touches a developer's own server.
 #
-# The PasswordRoles are the exception: they have to log in with a password.
+# The Roles are the exception: each has to log in some other way.
 #
 # It serves TLS too, with fresh Certificates in its directory.
 #
@@ -30,10 +30,10 @@ class ThrowawayServer
   def host     = HOST
   def user     = USER
 
-  def md5_user      = password_roles.md5_user
-  def password      = password_roles.password
-  def password_user = password_roles.password_user
-  def scram_user    = password_roles.scram_user
+  def md5_user      = roles.md5_user
+  def password      = roles.password
+  def password_user = roles.password_user
+  def scram_user    = roles.scram_user
 
   # The directory holding the server's Unix socket.
   def socket_directory = directory
@@ -44,9 +44,9 @@ class ThrowawayServer
     @port = free_port
     initialize_cluster
     @certificates = Certificates.new(directory).write
-    require_passwords
+    add_role_logins
     start_server
-    create_password_roles
+    create_roles
     self
   end
 
@@ -60,6 +60,12 @@ class ThrowawayServer
 
   private
 
+  def add_role_logins
+    path = File.join(data_directory, 'pg_hba.conf')
+    lines = roles.hba_lines(host: HOST)
+    File.write(path, "#{lines.join("\n")}\n#{File.read(path)}")
+  end
+
   def check_version
     output = run('postgres', '--version')
     version = output[/\(PostgreSQL\) (\d+)/, 1].to_i
@@ -68,7 +74,7 @@ class ThrowawayServer
     raise Error, "PostgreSQL #{MINIMUM_VERSION}+ is needed, but the postgres on the PATH is: #{output.strip}"
   end
 
-  def create_password_roles
+  def create_roles
     run('psql',
         '--no-psqlrc',
         '--quiet',
@@ -76,7 +82,7 @@ class ThrowawayServer
         "--port=#{port}",
         "--username=#{USER}",
         "--dbname=#{DATABASE}",
-        "--command=#{password_roles.sql}")
+        "--command=#{roles.sql}")
   end
 
   def data_directory = File.join(directory, 'data')
@@ -95,13 +101,7 @@ class ThrowawayServer
 
   def log_path = File.join(directory, 'server.log')
 
-  def password_roles = PasswordRoles.new
-
-  def require_passwords
-    path = File.join(data_directory, 'pg_hba.conf')
-    lines = password_roles.hba_lines(host: HOST)
-    File.write(path, "#{lines.join("\n")}\n#{File.read(path)}")
-  end
+  def roles = Roles.new
 
   def run(*command)
     output, status = Open3.capture2e(*command)
