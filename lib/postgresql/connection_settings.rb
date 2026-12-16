@@ -3,7 +3,7 @@
 require 'uri'
 
 module PostgreSQL
-  ConnectionSettings = Data.define(:application_name, :database, :host, :port, :user)
+  ConnectionSettings = Data.define(:application_name, :connect_timeout, :database, :host, :port, :user)
 
   # Where to connect, and as whom. Built from keyword options, a
   # postgresql:// URL, or both; keyword options win over the URL. Missing
@@ -14,6 +14,7 @@ module PostgreSQL
   class ConnectionSettings
     DEFAULTS = {
       application_name: nil,
+      connect_timeout: nil,
       database: nil,
       host: nil,
       port: 5432,
@@ -23,6 +24,7 @@ module PostgreSQL
     # libpq's environment variables for the members, read as defaults.
     ENVIRONMENT_VARIABLES = {
       application_name: 'PGAPPNAME',
+      connect_timeout: 'PGCONNECT_TIMEOUT',
       database: 'PGDATABASE',
       host: 'PGHOST',
       port: 'PGPORT',
@@ -34,22 +36,30 @@ module PostgreSQL
     # a socket in each, and fall back to the last.
     SOCKET_DIRECTORIES = %w[/run/postgresql /var/run/postgresql /tmp].freeze
 
-    URL_PARAMETERS = %w[application_name host port].freeze
+    URL_PARAMETERS = %w[application_name connect_timeout host port].freeze
     URL_SCHEMES    = %w[postgres postgresql].freeze
 
-    # Options are the members: application_name, database, host, port, user.
-    # Unknown options raise ArgumentError.
+    # Options are the members: application_name, connect_timeout, database,
+    # host, port, user. Unknown options raise ArgumentError.
+    #
+    # connect_timeout is the most seconds to spend connecting, startup
+    # included. nil, zero or less waits indefinitely, as in libpq.
     #
     # As in libpq, options win over the URL, which wins over environment
-    # variables (PGHOST, PGPORT, PGUSER, PGDATABASE, PGAPPNAME). Pass an
-    # environment other than ENV to read them, and USER, from elsewhere.
+    # variables (PGHOST, PGPORT, PGUSER, PGDATABASE, PGAPPNAME,
+    # PGCONNECT_TIMEOUT). Pass an environment other than ENV to read them, and
+    # USER, from elsewhere.
     def initialize(environment: ENV, url: nil, **options)
       settings = DEFAULTS.merge(environment_options(environment), url_options(url).compact, options.compact)
       port = Integer(settings[:port])
       user = settings[:user] || default_user(environment)
       host = settings[:host] || default_host(port)
-      super(**settings, database: settings[:database] || user, host:, port:, user:)
+      connect_timeout = time_limit(settings[:connect_timeout])
+      super(**settings, connect_timeout:, database: settings[:database] || user, host:, port:, user:)
     end
+
+    # Where the server is, for messages: host:port, or the socket's path.
+    def address = unix_socket? ? "socket \"#{socket_path}\"" : "#{host}:#{port}"
 
     # The Unix socket's path, or nil for a TCP host.
     def socket_path = (File.join(host, ".s.PGSQL.#{port}") if unix_socket?)
@@ -95,6 +105,14 @@ module PostgreSQL
       return uri if URL_SCHEMES.include?(uri.scheme)
 
       raise ArgumentError, "expected a postgresql:// or postgres:// URL, got #{uri.scheme}://"
+    end
+
+    # Whole seconds, or nil for no limit.
+    def time_limit(value)
+      return if value.nil?
+
+      seconds = Integer(value)
+      seconds if seconds.positive?
     end
 
     def url_options(url)

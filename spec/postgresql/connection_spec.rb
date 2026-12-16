@@ -222,4 +222,14 @@ RSpec.describe PostgreSQL::Connection, :server do
     expect { described_class.new(**server_options(port:)) }
       .to raise_error(PostgreSQL::ConnectionError, /127\.0\.0\.1:#{port}/)
   end
+
+  it 'gives up after connect_timeout when the server never answers startup' do
+    listener = TCPServer.new('127.0.0.1', 0)
+    port = listener.addr[1]
+
+    expect { described_class.new(**server_options(port:, connect_timeout: 1)) }
+      .to raise_error(PostgreSQL::ConnectionError, /127\.0\.0\.1:#{port} failed: timeout expired/)
+  ensure
+    listener&.close
+  end
 end

@@ -83,6 +83,14 @@ RSpec.describe PostgreSQL::ConnectionSettings do
       expect(settings).to have_attributes(unix_socket?: true, socket_path: '/var/run/postgresql/.s.PGSQL.6543')
     end
 
+    it 'describes its address as the socket path' do
+      expect(described_class.new(host: '/tmp', port: 6543).address).to eq('socket "/tmp/.s.PGSQL.6543"')
+    end
+
+    it 'describes a TCP address as host:port' do
+      expect(described_class.new(host: 'db.example.com', port: 6543).address).to eq('db.example.com:6543')
+    end
+
     it 'treats any other host as a TCP host' do
       expect(described_class.new(host: 'db.example.com')).to have_attributes(unix_socket?: false, socket_path: nil)
     end
@@ -141,6 +149,38 @@ RSpec.describe PostgreSQL::ConnectionSettings do
     it 'rejects other schemes' do
       expect { described_class.new(url: 'mysql://db.example.com/shop') }
         .to raise_error(ArgumentError, /postgresql:/)
+    end
+  end
+
+  describe 'connect timeout' do
+    let(:environment) { { 'USER' => 'alice' } }
+
+    it 'waits indefinitely by default' do
+      expect(described_class.new(environment:).connect_timeout).to be_nil
+    end
+
+    it 'takes seconds as a keyword option' do
+      expect(described_class.new(environment:, connect_timeout: 10).connect_timeout).to eq(10)
+    end
+
+    it 'reads the connect_timeout URL parameter' do
+      settings = described_class.new(environment:, url: 'postgresql://db.example.com/shop?connect_timeout=10')
+
+      expect(settings.connect_timeout).to eq(10)
+    end
+
+    it 'reads PGCONNECT_TIMEOUT' do
+      settings = described_class.new(environment: environment.merge('PGCONNECT_TIMEOUT' => '10'))
+
+      expect(settings.connect_timeout).to eq(10)
+    end
+
+    it 'waits indefinitely for zero or less, like libpq' do
+      expect(described_class.new(environment:, connect_timeout: 0).connect_timeout).to be_nil
+    end
+
+    it 'rejects a timeout that is not a whole number' do
+      expect { described_class.new(environment:, connect_timeout: 'soon') }.to raise_error(ArgumentError)
     end
   end
 

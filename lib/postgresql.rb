@@ -9,6 +9,7 @@ require_relative 'postgresql/notice'
 require_relative 'postgresql/result'
 require_relative 'postgresql/query_response'
 require_relative 'postgresql/connection_settings'
+require_relative 'postgresql/deadline'
 require_relative 'postgresql/socket_opener'
 require_relative 'postgresql/connection'
 
