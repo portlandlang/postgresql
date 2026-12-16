@@ -59,4 +59,45 @@ RSpec.describe PostgreSQL::Protocol::Reader do
     expect { read_messages(message_fixture('truncated'), count: 2) }
       .to raise_error(PostgreSQL::ProtocolError, /ended in the middle of a message/)
   end
+
+  describe '#wait' do
+    let(:sockets) { UNIXSocket.pair }
+    let(:reader) { described_class.new(sockets.first) }
+
+    # The server's last message in the notification session: a
+    # ReadyForQuery.
+    let(:ready_for_query) { session_bytes('notification', :backend).byteslice(-6, 6) }
+
+    after { sockets.each(&:close) }
+
+    it 'returns false when nothing arrives in time' do
+      expect(reader.wait(0.01)).to be(false)
+    end
+
+    it 'returns true once a message arrives' do
+      sockets.last.write(ready_for_query)
+
+      expect(reader.wait(1)).to be(true)
+    end
+
+    it 'leaves the message whole for read_message' do
+      sockets.last.write(ready_for_query)
+      reader.wait(1)
+
+      expect(reader.read_message).to eq(PostgreSQL::Protocol::Backend::ReadyForQuery.new(transaction_status: :idle))
+    end
+
+    it 'returns true at the end of the stream, where read_message returns nil' do
+      sockets.last.close
+
+      expect([reader.wait(1), reader.read_message]).to eq([true, nil])
+    end
+
+    it 'counts what was already read into a buffer' do
+      sockets.last.write(ready_for_query * 2)
+      reader.read_message
+
+      expect(reader.wait(0)).to be(true)
+    end
+  end
 end

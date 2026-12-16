@@ -134,6 +134,20 @@ RSpec.describe PostgreSQL::Protocol::Decoder do
     )
   end
 
+  it 'decodes a notification' do
+    expect(query_response('notification')).to include(
+      an_instance_of(PostgreSQL::Protocol::Backend::NotificationResponse)
+        .and(have_attributes(process_id: an_instance_of(Integer), channel: 'things', payload: 'hello'))
+    )
+  end
+
+  it 'decodes a notification after the commands that caused it' do
+    expect(query_response('notification')).to match(
+      [command_complete('LISTEN'), command_complete('NOTIFY'),
+       an_instance_of(PostgreSQL::Protocol::Backend::NotificationResponse), ready]
+    )
+  end
+
   it 'decodes an empty query' do
     expect(query_response('empty_query')).to eq([PostgreSQL::Protocol::Backend::EmptyQueryResponse.new, ready])
   end

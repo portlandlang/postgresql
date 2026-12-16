@@ -25,6 +25,7 @@ SESSIONS = {
   'md5_password' => 'select 1',
   'multiple_statements' => 'select 1; select 2',
   'notice' => "do $$ begin raise notice 'hello'; end $$",
+  'notification' => "listen things; notify things, 'hello'",
   'rows' => "select * from (values (1, 'one'), (2, null)) as numbers(number, name)",
   'scram_sha_256' => 'select 1',
   'simple_query' => 'select 1 as one',

@@ -55,6 +55,22 @@ RSpec.describe PostgreSQL::Connection, :server do
       expect(error).to be_a(PostgreSQL::QueryCanceled)
     end
 
+    # Waits for a notification on one connection while another task sends
+    # it on another.
+    def notify_from_another_task
+      Async do |task|
+        PostgreSQL.connect(**server_options) do |listener|
+          listener.query('listen things')
+          task.async { PostgreSQL.connect(**server_options) { it.query("notify things, 'hello'") } }
+          listener.wait_for_notification(timeout: 5)
+        end
+      end.wait
+    end
+
+    it 'waits for notifications without blocking other tasks' do
+      expect(notify_from_another_task).to have_attributes(channel: 'things', payload: 'hello')
+    end
+
     it 'fetches rows in batches' do
       sql = 'select n from generate_series(1, $1::integer) as n'
       rows = Async { PostgreSQL.connect(**server_options) { it.each_row(sql, 5, batch_size: 2).to_a } }.wait
