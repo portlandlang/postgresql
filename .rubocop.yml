@@ -13,6 +13,10 @@ RSpec/ExampleLength:
     - hash
     - method_call
 
+# Intention-revealing names over one-letter ones.
+Naming/RescuedExceptionsVariableName:
+  PreferredName: error
+
 RSpec/SpecFilePathFormat:
   CustomTransform:
     PostgreSQL: postgresql
