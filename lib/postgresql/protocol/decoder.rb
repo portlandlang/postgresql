@@ -80,10 +80,22 @@ module PostgreSQL
       def authentication(payload)
         request = payload.int32
         case request
-        when 0 then Backend::AuthenticationOk.new
-        when 3 then Backend::AuthenticationCleartextPassword.new
+        when 0  then Backend::AuthenticationOk.new
+        when 3  then Backend::AuthenticationCleartextPassword.new
+        when 10 then Backend::AuthenticationSASL.new(mechanisms: sasl_mechanisms(payload))
+        when 11 then Backend::AuthenticationSASLContinue.new(data: payload.rest)
+        when 12 then Backend::AuthenticationSASLFinal.new(data: payload.rest)
         else raise ProtocolError, "unsupported authentication request: #{request}"
         end
+      end
+
+      # Names, each null-terminated, then an empty one.
+      def sasl_mechanisms(payload)
+        mechanisms = []
+        while (mechanism = text(payload.cstring)) != ''
+          mechanisms << mechanism
+        end
+        mechanisms
       end
 
       # The secret key is 4 bytes in protocol 3.0, and up to 256 in 3.2.

@@ -24,6 +24,11 @@ module PostgreSQL
         self
       end
 
+      def bytes(value)
+        @payload << value.b
+        self
+      end
+
       # The message: its type byte (none for a startup message), its length
       # (which counts itself), then the payload.
       def to_message(type = nil)
