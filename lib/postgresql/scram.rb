@@ -3,29 +3,45 @@
 require 'securerandom'
 
 module PostgreSQL
-  # One SCRAM-SHA-256 exchange (RFC 5802, RFC 7677), without channel binding.
-  # It builds the client's messages and checks the server's; sending and
-  # receiving them is up to the caller.
+  # One SCRAM-SHA-256 exchange (RFC 5802, RFC 7677), with or without channel
+  # binding. It builds the client's messages and checks the server's; sending
+  # and receiving them is up to the caller.
   #
   # PostgreSQL ignores the SCRAM user name in favour of the startup user, so
   # it's empty, as libpq sends it.
   class SCRAM
     MECHANISM = 'SCRAM-SHA-256'
 
-    # The client doesn't support channel binding.
-    GS2_HEADER = 'n,,'
+    # The mechanism with channel binding (RFC 5802, section 6).
+    MECHANISM_PLUS = 'SCRAM-SHA-256-PLUS'
+
+    # GS2 headers: the client doesn't support channel binding; it does, but
+    # thinks the server doesn't; and it binds with tls-server-end-point
+    # (RFC 5929), the binding PostgreSQL supports.
+    NO_CHANNEL_BINDING     = 'n,,'
+    CHANNEL_BINDING_UNUSED = 'y,,'
+    TLS_SERVER_END_POINT   = 'p=tls-server-end-point,,'
 
     # libpq's nonce length, in random bytes before base64.
     NONCE_LENGTH = 18
 
-    def initialize(password:, crypto: PostgreSQL.crypto, nonce: SecureRandom.base64(NONCE_LENGTH), user: '')
+    # With TLS_SERVER_END_POINT as gs2_header, channel_binding_data is the
+    # hash of the server's certificate (see TLSServerEndPoint).
+    def initialize(password:, # rubocop:disable Metrics/ParameterLists
+                   channel_binding_data: '',
+                   crypto: PostgreSQL.crypto,
+                   gs2_header: NO_CHANNEL_BINDING,
+                   nonce: SecureRandom.base64(NONCE_LENGTH),
+                   user: '')
       @password = SASLprep.new.prepare(password)
+      @channel_binding = gs2_header.b + channel_binding_data.b
       @crypto = crypto
+      @gs2_header = gs2_header
       @client_nonce = nonce
       @user = user
     end
 
-    def client_first_message = "#{GS2_HEADER}#{client_first_message_bare}"
+    def client_first_message = "#{@gs2_header}#{client_first_message_bare}"
 
     # The client-final-message, with the proof that we know the password.
     # Checks that the server's nonce extends ours.
@@ -35,7 +51,7 @@ module PostgreSQL
       salted_password = @crypto.pbkdf2_hmac_sha256(password: @password,
                                                    salt: salt(encoded_salt),
                                                    iterations: iterations(iteration_count))
-      without_proof = "c=#{base64(GS2_HEADER)},r=#{nonce}"
+      without_proof = "c=#{base64(@channel_binding)},r=#{nonce}"
       @auth_message = [client_first_message_bare, server_first_message, without_proof].join(',')
       @server_key = hmac(salted_password, 'Server Key')
       "#{without_proof},p=#{base64(client_proof(salted_password))}"
