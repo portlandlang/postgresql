@@ -9,4 +9,5 @@ module PostgreSQL
   class ProtocolError < Error; end
 end
 
+require_relative 'postgresql/connection_settings'
 require_relative 'postgresql/protocol'
