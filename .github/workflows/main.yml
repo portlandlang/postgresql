@@ -13,11 +13,13 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    name: Ruby ${{ matrix.ruby }}
+    name: Ruby ${{ matrix.ruby }}, PostgreSQL ${{ matrix.postgresql }}
     strategy:
       matrix:
         ruby:
           - '4.0.10'
+        postgresql:
+          - '18'
 
     steps:
       - uses: actions/checkout@v6
@@ -28,5 +30,13 @@ jobs:
         with:
           ruby-version: ${{ matrix.ruby }}
           bundler-cache: true
+      - name: Install PostgreSQL ${{ matrix.postgresql }}
+        env:
+          POSTGRESQL_VERSION: ${{ matrix.postgresql }}
+        run: |
+          sudo apt-get install --yes postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install --yes "postgresql-$POSTGRESQL_VERSION"
+          echo "/usr/lib/postgresql/$POSTGRESQL_VERSION/bin" >> "$GITHUB_PATH"
       - name: Run the specs and RuboCop
         run: script/cibuild
