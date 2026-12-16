@@ -20,6 +20,12 @@ module PostgreSQL
       nil
     end
 
+    # See Connection#copy_in.
+    def copy_in(sql, &input) = copy(sql, Copy.new(@channel, encoding:, outgoing:, input:))
+
+    # See Connection#copy_out.
+    def copy_out(sql, &output) = copy(sql, Copy.new(@channel, encoding:, outgoing:, output:))
+
     # See Connection#each_row. Runs sql, or the prepared statement named
     # statement if there's no sql.
     def each_row(params, batch_size:, sql: nil, statement: '', &)
@@ -71,6 +77,25 @@ module PostgreSQL
 
     def encoding = @channel.encoding
 
+    # Runs sql as a simple query, with copy handling its COPY. Reads up to
+    # ReadyForQuery however it ends, even by an error or a block leaving
+    # early, so the connection's ready for more.
+    def copy(sql, copy)
+      write(Protocol::Frontend::Query.new(sql: outgoing.convert(sql)))
+      response = QueryResponse.new(encoding:)
+      read_copy_response(copy, response)
+      copy.raise_input_error
+      response.result
+    end
+
+    def read_copy_response(copy, response)
+      finished = false
+      read_until_ready { copy.handles?(it) ? copy.handle(it) : response.add(it) }
+      finished = true
+    ensure
+      read_until_ready { nil } unless finished || @channel.closed?
+    end
+
     # Runs the bound portal a batch at a time, yielding each row. Syncs
     # however it ends, even by an error or the block leaving early, so the
     # connection's ready for more.
@@ -108,8 +133,9 @@ module PostgreSQL
     # The Result of the messages up to ReadyForQuery, or the error the server
     # reported.
     def read_response
+      copy = Copy.new(@channel, encoding:, outgoing:)
       response = QueryResponse.new(encoding:)
-      read_until_ready { response.add(it) }
+      read_until_ready { copy.handles?(it) ? copy.handle(it) : response.add(it) }
       response.result
     end
 

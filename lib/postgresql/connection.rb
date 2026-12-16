@@ -27,6 +27,26 @@ module PostgreSQL
 
     def closed? = @channel.closed?
 
+    # Runs sql, a COPY … FROM STDIN, and yields a CopyWriter to write its
+    # data to, in COPY's format, with <<. Returns the Result, whose
+    # affected_rows is the number of rows copied. If the block raises, or
+    # leaves early, the COPY is rolled back, and what it raised is raised.
+    def copy_in(sql, &)
+      raise ArgumentError, 'copy_in needs a block to write the data' unless block_given?
+
+      @session.copy_in(sql, &)
+    end
+
+    # Runs sql, a COPY … TO STDOUT, and yields each row of its data, in
+    # COPY's format: text in the client encoding, or binary. Returns the
+    # Result, whose affected_rows is the number of rows copied. Without a
+    # block, returns an Enumerator. Leaving the block early is fine.
+    def copy_out(sql, &)
+      return enum_for(:copy_out, sql) unless block_given?
+
+      @session.copy_out(sql, &)
+    end
+
     # Runs sql, like #query, but yields each row as a Hash by column name as
     # it's fetched, batch_size rows at a time, so all of them needn't fit in
     # memory. Without a block, returns an Enumerator. Leaving the block
