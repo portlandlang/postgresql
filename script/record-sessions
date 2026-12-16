@@ -1,0 +1,73 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Records real protocol sessions as fixtures. For each session below, psql
+# (real libpq) connects through a local proxy to a throwaway PostgreSQL server.
+# The bytes psql sends go to spec/fixtures/sessions/<name>/frontend.bin, and
+# the bytes the server sends back go to backend.bin.
+#
+# Rerun it to re-record every session. Needs PostgreSQL 18+ (psql, initdb,
+# pg_ctl, postgres) on the PATH.
+#
+# Usage: script/record-sessions
+
+require 'fileutils'
+require 'socket'
+require_relative '../spec/support/throwaway_server'
+
+# Session name => SQL that psql sends as one simple query.
+SESSIONS = {
+  'command'             => 'create temporary table things (id integer)',
+  'empty_query'         => ';',
+  'error'               => 'select 1 / 0',
+  'multiple_statements' => 'select 1; select 2',
+  'notice'              => "do $$ begin raise notice 'hello'; end $$",
+  'rows'                => "select * from (values (1, 'one'), (2, null)) as numbers(number, name)",
+  'simple_query'        => 'select 1 as one'
+}.freeze
+
+FIXTURES = File.expand_path('../spec/fixtures/sessions', __dir__)
+
+def relay(from:, to:, path:)
+  File.open(path, 'wb') do |file|
+    loop do
+      chunk = from.readpartial(65_536)
+      file.write(chunk)
+      to.write(chunk)
+    end
+  rescue IOError, Errno::ECONNRESET
+    to.close_write unless to.closed?
+  end
+end
+
+def record(name:, sql:, server:)
+  destination = File.join(FIXTURES, name)
+  FileUtils.mkdir_p(destination)
+
+  listener = TCPServer.new('127.0.0.1', 0)
+  proxy = Thread.new do
+    client = listener.accept
+    upstream = TCPSocket.new(server.host, server.port)
+    relays = [
+      Thread.new { relay(from: client, to: upstream, path: File.join(destination, 'frontend.bin')) },
+      Thread.new { relay(from: upstream, to: client, path: File.join(destination, 'backend.bin')) }
+    ]
+    relays.each(&:join)
+  end
+
+  connection = "host=127.0.0.1 port=#{listener.addr[1]} user=#{server.user} dbname=#{server.database} " \
+               'sslmode=disable gssencmode=disable'
+  # psql exits non-zero when the server reports an error, which some sessions record on purpose.
+  system('psql', '--no-psqlrc', '--quiet', connection, '--command', sql, out: File::NULL, err: File::NULL)
+  proxy.join(5) || abort("#{name}: proxy did not finish")
+  listener.close
+
+  puts "Recorded #{name}"
+end
+
+server = ThrowawayServer.new.start
+begin
+  SESSIONS.each { |name, sql| record(name:, sql:, server:) }
+ensure
+  server.stop
+end
