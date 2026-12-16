@@ -1,0 +1,45 @@
+# frozen_string_literal: true
+
+module PostgreSQL
+  # What ConnectionSettings take from the environment, as libpq does: its
+  # PG* variables as default options, the user from USER, and the home
+  # directory that ~/.postgresql is in.
+  class ConnectionEnvironment
+    # libpq's environment variables for the settings, read as defaults.
+    VARIABLES = {
+      application_name: 'PGAPPNAME',
+      connect_timeout: 'PGCONNECT_TIMEOUT',
+      database: 'PGDATABASE',
+      host: 'PGHOST',
+      password: 'PGPASSWORD',
+      port: 'PGPORT',
+      sslcert: 'PGSSLCERT',
+      sslkey: 'PGSSLKEY',
+      sslmode: 'PGSSLMODE',
+      sslrootcert: 'PGSSLROOTCERT',
+      user: 'PGUSER'
+    }.freeze
+
+    # variables is ENV, or a Hash standing in for it.
+    def initialize(variables)
+      @variables = variables
+    end
+
+    # Options from the PG* variables that are set. Empty variables count as
+    # unset: libpq reads them, then treats an empty host, port, user or
+    # database as missing.
+    def options
+      options = VARIABLES.transform_values { @variables[it] }
+      options.reject { |_name, value| value.nil? || value.empty? }
+    end
+
+    # A file in ~/.postgresql, where libpq looks for TLS files by default.
+    # HOME comes first, as in libpq.
+    def postgresql_file(name)
+      home = @variables.fetch('HOME') { Dir.home }
+      File.join(home, '.postgresql', name)
+    end
+
+    def user = @variables.fetch('USER') { raise ArgumentError, 'no user given, and USER is not set' }
+  end
+end

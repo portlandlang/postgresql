@@ -36,21 +36,6 @@ module PostgreSQL
       user: nil
     }.freeze
 
-    # libpq's environment variables for the members, read as defaults.
-    ENVIRONMENT_VARIABLES = {
-      application_name: 'PGAPPNAME',
-      connect_timeout: 'PGCONNECT_TIMEOUT',
-      database: 'PGDATABASE',
-      host: 'PGHOST',
-      password: 'PGPASSWORD',
-      port: 'PGPORT',
-      sslcert: 'PGSSLCERT',
-      sslkey: 'PGSSLKEY',
-      sslmode: 'PGSSLMODE',
-      sslrootcert: 'PGSSLROOTCERT',
-      user: 'PGUSER'
-    }.freeze
-
     # Where PostgreSQL builds put their Unix sockets: Debian and others, then
     # PostgreSQL's own default. libpq has one of these compiled in; we look for
     # a socket in each, and fall back to the last.
@@ -85,8 +70,9 @@ module PostgreSQL
     # PGCONNECT_TIMEOUT, PGSSLCERT, PGSSLKEY, PGSSLMODE, PGSSLROOTCERT). Pass an
     # environment other than ENV to read them, USER and HOME from elsewhere.
     def initialize(environment: ENV, url: nil, **options)
+      environment = ConnectionEnvironment.new(environment)
       url_options = url ? ConnectionURL.new(url).options : {}
-      settings = DEFAULTS.merge(environment_options(environment), url_options, options.compact)
+      settings = DEFAULTS.merge(environment.options, url_options, options.compact)
       super(**settings, **checked(settings, environment))
     end
 
@@ -115,7 +101,7 @@ module PostgreSQL
     # The settings that need converting, checking or defaulting from others.
     def checked(settings, environment)
       port = Integer(settings[:port])
-      user = settings[:user] || default_user(environment)
+      user = settings[:user] || environment.user
       {
         connect_timeout: time_limit(settings[:connect_timeout]),
         database: settings[:database] || user,
@@ -128,33 +114,15 @@ module PostgreSQL
 
     def checked_ssl(settings, environment)
       {
-        sslcert: settings[:sslcert] || postgresql_file(environment, 'postgresql.crt'),
-        sslkey: settings[:sslkey] || postgresql_file(environment, 'postgresql.key'),
+        sslcert: settings[:sslcert] || environment.postgresql_file('postgresql.crt'),
+        sslkey: settings[:sslkey] || environment.postgresql_file('postgresql.key'),
         sslmode: ssl_mode(settings[:sslmode], sslrootcert: settings[:sslrootcert]),
-        sslrootcert: settings[:sslrootcert] || postgresql_file(environment, 'root.crt')
+        sslrootcert: settings[:sslrootcert] || environment.postgresql_file('root.crt')
       }
-    end
-
-    # A file in ~/.postgresql, where libpq looks for TLS files by default.
-    # HOME comes first, as in libpq.
-    def postgresql_file(environment, name)
-      home = environment.fetch('HOME') { Dir.home }
-      File.join(home, '.postgresql', name)
     end
 
     def default_host(port)
       SOCKET_DIRECTORIES.find { File.socket?(File.join(it, ".s.PGSQL.#{port}")) } || SOCKET_DIRECTORIES.last
-    end
-
-    def default_user(environment)
-      environment.fetch('USER') { raise ArgumentError, 'no user given, and USER is not set' }
-    end
-
-    # Empty variables count as unset: libpq reads them, then treats an empty
-    # host, port, user or database as missing.
-    def environment_options(environment)
-      options = ENVIRONMENT_VARIABLES.transform_values { environment[it] }
-      options.reject { |_name, value| value.nil? || value.empty? }
     end
 
     # With the system's roots, anyone can get a certificate the server's
