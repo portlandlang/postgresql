@@ -36,8 +36,8 @@ module PostgreSQL
     # anyone.
     def accepted
       if @scram && !@scram_verified
-        raise ConnectionError, "connection to #{settings.address} failed: " \
-                               'server accepted the connection before SCRAM finished'
+        raise AuthenticationError, "connection to #{settings.address} failed: " \
+                                   'server accepted the connection before SCRAM finished'
       end
 
       @channel_binding.check_accepted(bound: @mechanism == SCRAM::MECHANISM_PLUS)
@@ -70,7 +70,7 @@ module PostgreSQL
     # wording without either: "fe_sendauth: no password supplied".
     def password
       settings.password || password_from_file ||
-        raise(ConnectionError, "connection to #{settings.address} failed: no password supplied")
+        raise(AuthenticationError, "connection to #{settings.address} failed: no password supplied")
     end
 
     def password_from_file

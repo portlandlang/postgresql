@@ -40,6 +40,7 @@ require_relative 'postgresql/portal'
 require_relative 'postgresql/prepared_statement'
 require_relative 'postgresql/statement_description'
 require_relative 'postgresql/session'
+require_relative 'postgresql/server_selector'
 require_relative 'postgresql/connection'
 
 # A PostgreSQL client, written in Ruby.

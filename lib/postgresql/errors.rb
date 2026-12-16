@@ -6,6 +6,12 @@ module PostgreSQL
   # Couldn't reach the server, or lost the connection to it.
   class ConnectionError < Error; end
 
+  # Couldn't log in, for a reason found on this side: no password to give,
+  # a server that failed to prove it knows the password, or channel binding
+  # required but not possible. (A server that refuses the login raises a
+  # ServerError, like InvalidPassword.)
+  class AuthenticationError < ConnectionError; end
+
   # Couldn't start TLS: the server wouldn't when it was required, the
   # handshake failed, or the server's certificate didn't pass its checks.
   class SSLError < ConnectionError; end

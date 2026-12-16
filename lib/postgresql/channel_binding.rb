@@ -58,7 +58,7 @@ module PostgreSQL
                     'that supports channel binding')
     end
 
-    def failure(reason) = ConnectionError.new("connection to #{@settings.address} failed: #{reason}")
+    def failure(reason) = AuthenticationError.new("connection to #{@settings.address} failed: #{reason}")
 
     def possible? = !@server_certificate.nil? && @settings.channel_binding != 'disable'
 

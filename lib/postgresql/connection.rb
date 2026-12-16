@@ -4,7 +4,14 @@ module PostgreSQL
   # A connection to a PostgreSQL server. It connects and finishes startup
   # when created. Close it when done.
   class Connection
+    # The ConnectionSettings it was made with.
     attr_reader :settings
+
+    # The host of the server it's connected to: one of the settings' hosts.
+    def host = @server_settings.host
+
+    # The port of the server it's connected to.
+    def port = @server_settings.port
 
     # Takes a postgresql:// URL, keyword options (see ConnectionSettings), or
     # both.
@@ -20,7 +27,7 @@ module PostgreSQL
     def cancel
       raise ConnectionError, 'the server sent no key to cancel queries with' unless @backend_key_data
 
-      Connector.new(settings).cancel(@backend_key_data, tls: ssl?)
+      Connector.new(@server_settings).cancel(@backend_key_data, tls: ssl?)
     end
 
     def close = @channel.close
@@ -143,9 +150,10 @@ module PostgreSQL
       Quoting.new(encoding:, standard_conforming_strings:)
     end
 
-    # Connects as the settings say. See Connector.
+    # Connects as the settings say. See ServerSelector and Connector.
     def connect
-      connector = Connector.new(settings).connect
+      connector = ServerSelector.new(settings).connect
+      @server_settings = connector.settings
       @channel = connector.channel
       @backend_key_data = connector.backend_key_data
       @protocol_version = connector.protocol_version
