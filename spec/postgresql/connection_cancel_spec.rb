@@ -46,6 +46,14 @@ RSpec.describe PostgreSQL::Connection, :server do
       connection&.close
     end
 
+    it "cancels with protocol 3.2's longer key" do
+      connection = described_class.new(**server_options(max_protocol_version: '3.2'))
+
+      expect(cancel_long_query(connection)).to be_a(PostgreSQL::QueryCanceled)
+    ensure
+      connection&.close
+    end
+
     it 'does nothing when no query is running' do
       connection = described_class.new(**server_options)
       connection.cancel

@@ -28,6 +28,7 @@ SESSIONS = {
   'multiple_statements' => 'select 1; select 2',
   'notice' => "do $$ begin raise notice 'hello'; end $$",
   'notification' => "listen things; notify things, 'hello'",
+  'protocol_3_2' => 'select 1',
   'rows' => "select * from (values (1, 'one'), (2, null)) as numbers(number, name)",
   'scram_sha_256' => 'select 1',
   'simple_query' => 'select 1 as one',
@@ -78,6 +79,12 @@ PASSWORD_SESSIONS = {
 # cancel_request.bin, with the server's answer (nothing) in
 # cancel_response.bin.
 CANCELLED_SESSIONS = ['cancel'].freeze
+
+# psql's max_protocol_version for each session. Sessions not listed use
+# libpq's default, 3.0.
+PROTOCOL_VERSIONS = {
+  'protocol_3_2' => '3.2'
+}.freeze
 
 FIXTURES = File.expand_path('../spec/fixtures/sessions', __dir__)
 
@@ -136,7 +143,9 @@ end
 
 def psql_connection(name:, port:, server:, user:)
   ssl_mode = SSL_MODES.fetch(name, 'disable')
-  "host=127.0.0.1 port=#{port} user=#{user} dbname=#{server.database} sslmode=#{ssl_mode} gssencmode=disable"
+  protocol_version = PROTOCOL_VERSIONS.fetch(name, '3.0')
+  "host=127.0.0.1 port=#{port} user=#{user} dbname=#{server.database} sslmode=#{ssl_mode} gssencmode=disable " \
+    "max_protocol_version=#{protocol_version}"
 end
 
 # Runs psql, then interrupts it a second in, like Ctrl-C, so it cancels its

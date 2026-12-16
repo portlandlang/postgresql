@@ -53,12 +53,17 @@ module PostgreSQL
     # The server process serving the connection.
     def process_id = backend_key_data&.process_id
 
+    # The protocol version the server and client settled on, as "3.0" or
+    # "3.2".
+    def protocol_version = "#{@protocol_version >> 16}.#{@protocol_version & 0xFFFF}"
+
     private
 
     # Opens the socket, starts TLS if tls, and finishes startup.
     def attempt(deadline, tls:)
       socket = open_socket(deadline, tls:)
       @channel = Channel.new(socket)
+      @protocol_version = settings.protocol_version
       start(deadline)
     rescue IO::TimeoutError
       socket&.close
@@ -78,7 +83,30 @@ module PostgreSQL
     end
 
     # The StartupMessage, which opens the conversation with the server.
-    def opening_message = Protocol::Frontend::StartupMessage.new(parameters: settings.startup_parameters)
+    def opening_message
+      Protocol::Frontend::StartupMessage.new(parameters: settings.startup_parameters,
+                                             protocol_version: settings.protocol_version)
+    end
+
+    # The server carries on with the newest protocol version it supports,
+    # which has to be one asked for and no older than the minimum. No _pq_
+    # options are asked for, so there are none it can't recognize.
+    def negotiate(message)
+      raise ProtocolError, 'invalid NegotiateProtocolVersion from the server' unless valid_negotiation?(message)
+
+      @protocol_version = message.newest_version
+      return if @protocol_version >= settings.minimum_protocol_version
+
+      raise ConnectionError, "server only supports protocol version #{protocol_version}, " \
+                             "but min_protocol_version was set to #{settings.min_protocol_version}"
+    end
+
+    # A version no newer than asked for, and not 3.1, which was never used.
+    def valid_negotiation?(message)
+      version = message.newest_version
+      never_used = Protocol::VERSION_3_0 + 1
+      version <= settings.protocol_version && version != never_used && message.unrecognized_options.empty?
+    end
 
     # The socket to talk over, encrypted if tls. Closed if TLS can't be
     # started.
@@ -112,6 +140,7 @@ module PostgreSQL
       when Protocol::Backend::Authentication then authenticate(message, authenticator)
       when Protocol::Backend::BackendKeyData then @backend_key_data = message
       when Protocol::Backend::ErrorResponse  then raise ServerError.for(message.fields)
+      when Protocol::Backend::NegotiateProtocolVersion then negotiate(message)
       else raise ProtocolError, "unexpected #{message.class.name} during startup"
       end
     end

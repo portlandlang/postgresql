@@ -50,6 +50,7 @@ module PostgreSQL
         when 'n' then Backend::NoData.new
         when 's' then Backend::PortalSuspended.new
         when 't' then Backend::ParameterDescription.new(type_oids: Array.new(payload.int16) { payload.uint32 })
+        when 'v' then negotiate_protocol_version(payload)
         else raise ProtocolError, "unknown message type #{type.inspect}"
         end
       end
@@ -98,6 +99,12 @@ module PostgreSQL
       # The secret key is 4 bytes in protocol 3.0, and up to 256 in 3.2.
       def backend_key_data(payload)
         Backend::BackendKeyData.new(process_id: payload.int32, secret_key: payload.rest)
+      end
+
+      def negotiate_protocol_version(payload)
+        newest_version = payload.int32
+        unrecognized_options = Array.new(payload.int32) { text(payload.cstring) }
+        Backend::NegotiateProtocolVersion.new(newest_version:, unrecognized_options:)
       end
 
       def notification_response(payload)

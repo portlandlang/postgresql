@@ -9,6 +9,9 @@ module PostgreSQL
     # 16 bits, minor in the low 16.
     VERSION_3_0 = (3 << 16) | 0
 
+    # PostgreSQL 18's, with longer cancel keys. 3.1 was never used.
+    VERSION_3_2 = (3 << 16) | 2
+
     # Sent where the protocol version goes, to ask for TLS instead.
     SSL_REQUEST_CODE = (1234 << 16) | 5679
 
@@ -42,6 +45,7 @@ require_relative 'protocol/backend/data_row'
 require_relative 'protocol/backend/empty_query_response'
 require_relative 'protocol/backend/error_response'
 require_relative 'protocol/backend/field_description'
+require_relative 'protocol/backend/negotiate_protocol_version'
 require_relative 'protocol/backend/no_data'
 require_relative 'protocol/backend/notice_response'
 require_relative 'protocol/backend/notification_response'
