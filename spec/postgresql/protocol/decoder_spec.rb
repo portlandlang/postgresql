@@ -53,6 +53,48 @@ RSpec.describe PostgreSQL::Protocol::Decoder do
     )
   end
 
+  describe 'the extended query protocol' do
+    def parse_complete = PostgreSQL::Protocol::Backend::ParseComplete.new
+    def bind_complete  = PostgreSQL::Protocol::Backend::BindComplete.new
+    def close_complete = PostgreSQL::Protocol::Backend::CloseComplete.new
+
+    it 'decodes a query with parameters' do
+      expect(query_response('bind')).to eq(
+        [
+          parse_complete,
+          bind_complete,
+          row_description(field('next', type_oid: 23, type_size: 4)),
+          data_row('42'),
+          command_complete('SELECT 1'),
+          ready
+        ]
+      )
+    end
+
+    it 'decodes NoData, for a command that returns no rows' do
+      expect(query_response('bind_command')).to eq(
+        [parse_complete, bind_complete, PostgreSQL::Protocol::Backend::NoData.new, command_complete('CREATE TABLE'),
+         ready]
+      )
+    end
+
+    it "decodes a prepared statement's description: its parameter types, then its columns" do
+      expect(query_response('describe').first(5)).to eq(
+        [
+          parse_complete,
+          ready,
+          PostgreSQL::Protocol::Backend::ParameterDescription.new(type_oids: [23]),
+          row_description(field('number', type_oid: 23, type_size: 4)),
+          ready
+        ]
+      )
+    end
+
+    it 'decodes closing a prepared statement' do
+      expect(query_response('prepared').last(2)).to eq([close_complete, ready])
+    end
+  end
+
   it 'decodes a command that returns no rows' do
     expect(query_response('command')).to eq([command_complete('CREATE TABLE'), ready])
   end

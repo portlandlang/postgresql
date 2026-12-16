@@ -67,9 +67,10 @@ module PostgreSQL
       @socket.to_io.timeout = seconds
     end
 
-    # Raises ConnectionError if the server has gone.
-    def write(message)
-      @socket.write(message.encode)
+    # Sends the messages together, in one write. Raises ConnectionError if
+    # the server has gone.
+    def write(*messages)
+      @socket.write(messages.map(&:encode).join)
     rescue Errno::ECONNRESET, Errno::EPIPE
       raise ConnectionError, 'server closed the connection unexpectedly'
     rescue SystemCallError, OpenSSL::SSL::SSLError => error

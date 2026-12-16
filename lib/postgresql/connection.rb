@@ -9,9 +9,6 @@ module PostgreSQL
 
     attr_reader :settings
 
-    # :idle, :in_transaction or :failed, as of the last ReadyForQuery.
-    attr_reader :transaction_status
-
     # Takes a postgresql:// URL, keyword options (see ConnectionSettings), or
     # both.
     def initialize(url = nil, **)
@@ -22,6 +19,16 @@ module PostgreSQL
     def close = @channel.close
 
     def closed? = @channel.closed?
+
+    # Runs sql, like #query, but yields each row as a Hash by column name as
+    # it's fetched, batch_size rows at a time, so all of them needn't fit in
+    # memory. Without a block, returns an Enumerator. Leaving the block
+    # early is fine.
+    def each_row(sql, *params, batch_size: 1000, &)
+      return enum_for(:each_row, sql, *params, batch_size:) unless block_given?
+
+      @session.each_row(params, batch_size:, sql:, &)
+    end
 
     # The Ruby Encoding for the server's client_encoding: what text comes
     # back in, and what queries are converted to.
@@ -35,114 +42,36 @@ module PostgreSQL
     # server_encoding, client_encoding, TimeZone, and others.
     def parameters = @channel.parameters
 
-    # Runs sql as a simple query and returns a Result. sql can hold several
-    # statements; the Result is the last one's. Raises ServerError if the
-    # server reports an error, after which the connection is still usable.
-    def query(sql)
-      raise ConnectionError, 'connection is closed' if closed?
+    # Prepares sql, one statement with $1, $2, … for its parameters, on the
+    # server, and returns a PreparedStatement to run it with. Raises
+    # ServerError if the server can't prepare it.
+    def prepare(sql) = @session.prepare(sql)
 
-      @channel.write(Protocol::Frontend::Query.new(sql: outgoing_text(sql)))
-      response = QueryResponse.new(encoding:)
-      until (message = @channel.read_message).is_a?(Protocol::Backend::ReadyForQuery)
-        query_message(message, response)
-      end
-      @transaction_status = message.transaction_status
-      response.result
-    end
+    # Runs sql and returns a Result. Raises ServerError if the server reports
+    # an error, after which the connection is still usable.
+    #
+    # Without params, it's a simple query: sql can hold several statements,
+    # and the Result is the last one's.
+    #
+    # With params, sql is one statement, with $1, $2, … for them. They're
+    # sent apart from it, as text, never put into it: nil is NULL, a String
+    # goes as it is, and anything else as its to_s.
+    def query(sql, *params) = @session.query(sql, params)
 
     # Whether the connection is encrypted with TLS.
     def ssl? = @channel.ssl?
 
+    # :idle, :in_transaction or :failed, as of the last ReadyForQuery.
+    def transaction_status = @session.transaction_status
+
     private
 
-    # Connects as the settings say, all within settings.connect_timeout. As
-    # in libpq, sslmode allow or prefer tries once more, with TLS the other
-    # way round, if the server rejects the connection or TLS fails. The last
-    # attempt's error is the one raised.
+    # Connects as the settings say. See Connector.
     def connect
-      deadline = Deadline.new(settings.connect_timeout)
-      tls_attempts = TLSNegotiator.new(settings).attempts
-      tls_attempts.each_with_index do |tls, index|
-        return attempt(deadline, tls:)
-      rescue ServerError, SSLError
-        raise if index == tls_attempts.size - 1
-      end
-    end
-
-    # Opens the socket, starts TLS if tls, and finishes startup.
-    def attempt(deadline, tls:)
-      socket = open_socket(deadline, tls:)
-      @channel = Channel.new(socket)
-      start(deadline)
-    rescue IO::TimeoutError
-      socket&.close
-      raise ConnectionError, "connection to #{settings.address} failed: timeout expired"
-    rescue StandardError
-      socket&.close
-      raise
-    end
-
-    # The StartupMessage, which opens the conversation with the server.
-    def opening_message = Protocol::Frontend::StartupMessage.new(parameters: settings.startup_parameters)
-
-    # The socket to talk over, encrypted if tls. Closed if TLS can't be
-    # started.
-    def open_socket(deadline, tls:)
-      socket = SocketOpener.new(settings).open(timeout: deadline.remaining)
-      return socket unless tls
-
-      socket.timeout = deadline.remaining
-      TLSNegotiator.new(settings).negotiate(socket)
-    rescue StandardError
-      socket&.close
-      raise
-    end
-
-    def query_message(message, response)
-      case message
-      when Protocol::Backend::CommandComplete    then response.complete(message.tag)
-      when Protocol::Backend::DataRow            then response.add_row(message.values)
-      when Protocol::Backend::EmptyQueryResponse then response.empty
-      when Protocol::Backend::ErrorResponse      then response.fail(message.fields)
-      when Protocol::Backend::RowDescription     then response.describe(message.fields)
-      else raise ProtocolError, "unexpected #{message.class.name} in a query response"
-      end
-    end
-
-    # Text converted to the client encoding. With a binary client encoding
-    # (SQL_ASCII), the bytes go as they are.
-    def outgoing_text(text)
-      return text if encoding == Encoding::BINARY
-
-      text.encode(encoding)
-    end
-
-    # Startup must finish by the deadline. The socket's timeout is reset to
-    # what's left before each message, then cleared.
-    def start(deadline)
-      authenticator = Authenticator.new(settings, server_certificate: @channel.server_certificate)
-      @channel.timeout = deadline.remaining
-      @channel.write(opening_message)
-      until (message = @channel.read_message).is_a?(Protocol::Backend::ReadyForQuery)
-        startup_message(message, authenticator)
-        @channel.timeout = deadline.remaining
-      end
-      @channel.timeout = nil
-      @transaction_status = message.transaction_status
-    end
-
-    def startup_message(message, authenticator)
-      case message
-      when Protocol::Backend::Authentication then authenticate(message, authenticator)
-      when Protocol::Backend::BackendKeyData then @process_id = message.process_id
-      when Protocol::Backend::ErrorResponse  then raise ServerError.for(message.fields)
-      else raise ProtocolError, "unexpected #{message.class.name} during startup"
-      end
-    end
-
-    def authenticate(request, authenticator)
-      response = authenticator.response_to(request)
-      @channel.write(response) if response
+      connector = Connector.new(settings).connect
+      @channel = connector.channel
+      @process_id = connector.process_id
+      @session = Session.new(@channel, transaction_status: connector.transaction_status)
     end
   end
 end

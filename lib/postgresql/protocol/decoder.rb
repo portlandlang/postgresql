@@ -29,6 +29,9 @@ module PostgreSQL
       # dispatched with send, so it grows with the protocol.
       def decode(type:, payload:) # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength
         case type
+        when '1' then Backend::ParseComplete.new
+        when '2' then Backend::BindComplete.new
+        when '3' then Backend::CloseComplete.new
         when 'C' then Backend::CommandComplete.new(tag: text(payload.cstring))
         when 'D' then data_row(payload)
         when 'E' then Backend::ErrorResponse.new(fields: error_fields(payload))
@@ -39,6 +42,9 @@ module PostgreSQL
         when 'S' then parameter_status(payload)
         when 'T' then row_description(payload)
         when 'Z' then ready_for_query(payload)
+        when 'n' then Backend::NoData.new
+        when 's' then Backend::PortalSuspended.new
+        when 't' then Backend::ParameterDescription.new(type_oids: Array.new(payload.int16) { payload.uint32 })
         else raise ProtocolError, "unknown message type #{type.inspect}"
         end
       end
