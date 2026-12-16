@@ -6,6 +6,13 @@ plugins:
   - rubocop-rake
   - rubocop-rspec
 
+# An expected list of protocol messages reads best one message per line.
+RSpec/ExampleLength:
+  CountAsOne:
+    - array
+    - hash
+    - method_call
+
 RSpec/SpecFilePathFormat:
   CustomTransform:
     PostgreSQL: postgresql

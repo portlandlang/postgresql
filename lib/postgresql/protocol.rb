@@ -1,0 +1,31 @@
+# frozen_string_literal: true
+
+module PostgreSQL
+  # PostgreSQL's frontend/backend protocol, version 3: the messages a client
+  # sends (Frontend) and receives (Backend), named as in PostgreSQL's "Message
+  # Formats" documentation.
+  module Protocol
+    # Protocol version numbers, as sent in StartupMessage: major in the high
+    # 16 bits, minor in the low 16.
+    VERSION_3_0 = (3 << 16) | 0
+  end
+end
+
+require_relative 'protocol/backend/authentication_ok'
+require_relative 'protocol/backend/backend_key_data'
+require_relative 'protocol/backend/command_complete'
+require_relative 'protocol/backend/data_row'
+require_relative 'protocol/backend/empty_query_response'
+require_relative 'protocol/backend/error_response'
+require_relative 'protocol/backend/field_description'
+require_relative 'protocol/backend/notice_response'
+require_relative 'protocol/backend/parameter_status'
+require_relative 'protocol/backend/ready_for_query'
+require_relative 'protocol/backend/row_description'
+require_relative 'protocol/decoder'
+require_relative 'protocol/payload'
+require_relative 'protocol/reader'
+require_relative 'protocol/writer'
+require_relative 'protocol/frontend/query'
+require_relative 'protocol/frontend/startup_message'
+require_relative 'protocol/frontend/terminate'
