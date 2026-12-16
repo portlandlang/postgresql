@@ -2,7 +2,7 @@
 
 module PostgreSQL
   # Queries to send to the server together, as extended query messages,
-  # ahead of one Sync.
+  # ahead of one Sync. See Connection#pipeline.
   class Pipeline
     # The messages for the queries so far.
     attr_reader :messages

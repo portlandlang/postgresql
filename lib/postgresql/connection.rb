@@ -42,6 +42,18 @@ module PostgreSQL
     # server_encoding, client_encoding, TimeZone, and others.
     def parameters = @channel.parameters
 
+    # Yields a Pipeline to add queries to, with Pipeline#query, then sends
+    # them all at once, ending with one Sync, and returns a Result for each.
+    # That saves a round trip per query.
+    #
+    # Outside a transaction block, they run as one transaction. An error
+    # skips the queries after it and rolls back the ones before; the first
+    # error is raised, and the connection is still usable.
+    #
+    # Everything is sent before any results are read, so keep pipelines to
+    # what the socket's buffers can hold both ways.
+    def pipeline(&) = @session.pipeline(&)
+
     # Prepares sql, one statement with $1, $2, … for its parameters, on the
     # server, and returns a PreparedStatement to run it with. Raises
     # ServerError if the server can't prepare it.

@@ -32,6 +32,18 @@ module PostgreSQL
       fetch(batch_size, &)
     end
 
+    # See Connection#pipeline.
+    def pipeline
+      pipeline = Pipeline.new(outgoing)
+      yield pipeline
+      return [] if pipeline.messages.empty?
+
+      write(*pipeline.messages, Protocol::Frontend::Sync.new)
+      response = QueryResponse.new(encoding:)
+      read_until_ready { query_message(it, response) }
+      response.results
+    end
+
     # See Connection#prepare.
     def prepare(sql)
       name = next_statement_name
