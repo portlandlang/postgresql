@@ -35,19 +35,24 @@ module PostgreSQL
     # server_encoding, client_encoding, TimeZone, and others.
     def parameters = @channel.parameters
 
-    # Runs sql as a simple query and returns a Result. sql can hold several
-    # statements; the Result is the last one's. Raises ServerError if the
-    # server reports an error, after which the connection is still usable.
-    def query(sql)
+    # Runs sql and returns a Result. Raises ServerError if the server reports
+    # an error, after which the connection is still usable.
+    #
+    # Without params, it's a simple query: sql can hold several statements,
+    # and the Result is the last one's.
+    #
+    # With params, sql is one statement, with $1, $2, … for them. They're
+    # sent apart from it, as text, never put into it: nil is NULL, a String
+    # goes as it is, and anything else as its to_s.
+    def query(sql, *params)
       raise ConnectionError, 'connection is closed' if closed?
 
-      @channel.write(Protocol::Frontend::Query.new(sql: outgoing_text(sql)))
-      response = QueryResponse.new(encoding:)
-      until (message = @channel.read_message).is_a?(Protocol::Backend::ReadyForQuery)
-        query_message(message, response)
+      if params.empty?
+        @channel.write(Protocol::Frontend::Query.new(sql: outgoing_text(sql)))
+      else
+        @channel.write(*extended_query(sql, params))
       end
-      @transaction_status = message.transaction_status
-      response.result
+      read_response
     end
 
     # Whether the connection is encrypted with TLS.
@@ -63,8 +68,32 @@ module PostgreSQL
       @transaction_status = connector.transaction_status
     end
 
+    # The messages that run sql once with params, through the unnamed
+    # statement and portal.
+    def extended_query(sql, params)
+      [Protocol::Frontend::Parse.new(sql: outgoing_text(sql)),
+       Protocol::Frontend::Bind.new(values: parameter_values(params)),
+       Protocol::Frontend::Describe.new(target: :portal),
+       Protocol::Frontend::Execute.new,
+       Protocol::Frontend::Sync.new]
+    end
+
+    # Text for each parameter, in the client encoding, or nil for NULL.
+    def parameter_values(params)
+      params.map do |param|
+        case param
+        when nil    then nil
+        when String then outgoing_text(param)
+        else outgoing_text(param.to_s)
+        end
+      end
+    end
+
+    # The messages after ParseComplete, BindComplete, NoData and the like
+    # carry nothing a Result needs.
     def query_message(message, response)
       case message
+      when Protocol::Backend::BindComplete, Protocol::Backend::NoData, Protocol::Backend::ParseComplete then nil
       when Protocol::Backend::CommandComplete    then response.complete(message.tag)
       when Protocol::Backend::DataRow            then response.add_row(message.values)
       when Protocol::Backend::EmptyQueryResponse then response.empty
@@ -72,6 +101,17 @@ module PostgreSQL
       when Protocol::Backend::RowDescription     then response.describe(message.fields)
       else raise ProtocolError, "unexpected #{message.class.name} in a query response"
       end
+    end
+
+    # The Result of the messages up to ReadyForQuery, or the error the server
+    # reported.
+    def read_response
+      response = QueryResponse.new(encoding:)
+      until (message = @channel.read_message).is_a?(Protocol::Backend::ReadyForQuery)
+        query_message(message, response)
+      end
+      @transaction_status = message.transaction_status
+      response.result
     end
 
     # Text converted to the client encoding. With a binary client encoding
