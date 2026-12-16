@@ -4,9 +4,10 @@ require 'ipaddr'
 require 'openssl'
 
 module PostgreSQL
-  # Asks the server for TLS with an SSLRequest, as the settings' sslmode
-  # says, and starts it if the server agrees. As in libpq, TLS is never tried
-  # over a Unix socket.
+  # Starts TLS as the settings' sslmode and sslnegotiation say: by asking the
+  # server with an SSLRequest, then starting it if the server agrees, or
+  # straight away (direct TLS). As in libpq, TLS is never tried over a Unix
+  # socket.
   class TLSNegotiator
     # The modes that fail rather than carry on unencrypted.
     REQUIRED_MODES = %w[require verify-ca verify-full].freeze
@@ -35,6 +36,8 @@ module PostgreSQL
     # socket itself if the server won't do TLS and sslmode allows that.
     # Raises SSLError if TLS can't be started as the settings say.
     def negotiate(socket)
+      return direct(socket) if settings.sslnegotiation == 'direct'
+
       socket.write(Protocol::Frontend::SSLRequest.new.encode)
       case response(socket)
       when 'S' then handshake(socket)
@@ -52,6 +55,16 @@ module PostgreSQL
       return alternative.value.split(', ').map { it.split(':', 2).last } if alternative
 
       certificate.subject.to_a.filter_map { |name, value, _type| value if name == 'CN' }
+    end
+
+    # TLS from the first byte (PostgreSQL 17+). The server has to agree to
+    # the postgresql ALPN protocol, which shows it knows what's coming, as
+    # libpq insists.
+    def direct(socket)
+      tls = handshake(socket)
+      return tls if tls.alpn_protocol == TLSContext::ALPN_PROTOCOL
+
+      raise ssl_failure('direct SSL connection was established without ALPN protocol negotiation extension')
     end
 
     def failure(reason) = ConnectionError.new("connection to #{settings.address} failed: #{reason}")
