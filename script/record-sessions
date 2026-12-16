@@ -26,7 +26,14 @@ SESSIONS = {
   'notice' => "do $$ begin raise notice 'hello'; end $$",
   'rows' => "select * from (values (1, 'one'), (2, null)) as numbers(number, name)",
   'scram_sha_256' => 'select 1',
-  'simple_query' => 'select 1 as one'
+  'simple_query' => 'select 1 as one',
+  'ssl_request' => 'select 1'
+}.freeze
+
+# psql's sslmode for each session. Sessions not listed don't use TLS, so their
+# bytes can be read.
+SSL_MODES = {
+  'ssl_request' => 'require'
 }.freeze
 
 # Sessions where psql logs in as one of the throwaway server's password roles,
@@ -78,8 +85,9 @@ end
 
 def run_psql(name:, port:, server:)
   login = login(name:, server:)
+  ssl_mode = SSL_MODES.fetch(name, 'disable')
   connection = "host=127.0.0.1 port=#{port} user=#{login[:user]} dbname=#{server.database} " \
-               'sslmode=disable gssencmode=disable'
+               "sslmode=#{ssl_mode} gssencmode=disable"
   environment = { 'PGPASSWORD' => login[:password] }
   command = ['psql', '--no-psqlrc', '--quiet', connection, '--command', SESSIONS.fetch(name)]
   # psql exits non-zero when the server reports an error, which some sessions record on purpose.
