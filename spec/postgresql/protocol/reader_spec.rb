@@ -52,6 +52,17 @@ RSpec.describe PostgreSQL::Protocol::Reader do
     expect(keys).to match([have_attributes(secret_key: have_attributes(bytesize: 32))])
   end
 
+  # Recorded from a PostgreSQL 18 server asked for protocol 3.3, with an
+  # option it doesn't know.
+  it 'reads NegotiateProtocolVersion: the newest version, and the options not recognized' do
+    expect(read_messages(message_fixture('negotiate_protocol_version'), count: 1)).to eq(
+      [PostgreSQL::Protocol::Backend::NegotiateProtocolVersion.new(
+        newest_version: PostgreSQL::Protocol::VERSION_3_2,
+        unrecognized_options: ['_pq_.unknown_option']
+      )]
+    )
+  end
+
   it 'returns nil at the end of the stream' do
     expect(read_messages(File::NULL, count: 1)).to eq([nil])
   end
