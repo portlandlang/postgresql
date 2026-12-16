@@ -11,6 +11,13 @@ module PostgreSQL
   end
 end
 
+require_relative 'protocol/backend/authentication_ok'
+require_relative 'protocol/backend/backend_key_data'
+require_relative 'protocol/backend/parameter_status'
+require_relative 'protocol/backend/ready_for_query'
+require_relative 'protocol/decoder'
+require_relative 'protocol/payload'
+require_relative 'protocol/reader'
 require_relative 'protocol/writer'
 require_relative 'protocol/frontend/query'
 require_relative 'protocol/frontend/startup_message'
