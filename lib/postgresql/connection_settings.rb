@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require 'uri'
-
 module PostgreSQL
   ConnectionSettings = Data.define(
     :application_name,
@@ -52,9 +50,6 @@ module PostgreSQL
     # libpq's sslmode values, from least to most secure.
     SSL_MODES = %w[disable allow prefer require verify-ca verify-full].freeze
 
-    URL_PARAMETERS = %w[application_name connect_timeout host password port sslmode].freeze
-    URL_SCHEMES    = %w[postgres postgresql].freeze
-
     # Options are the members: application_name, connect_timeout, database,
     # host, password, port, sslmode, user. Unknown options raise
     # ArgumentError.
@@ -70,7 +65,8 @@ module PostgreSQL
     # PGCONNECT_TIMEOUT, PGSSLMODE). Pass an environment other than ENV to read
     # them, and USER, from elsewhere.
     def initialize(environment: ENV, url: nil, **options)
-      settings = DEFAULTS.merge(environment_options(environment), url_options(url).compact, options.compact)
+      url_options = url ? ConnectionURL.new(url).options : {}
+      settings = DEFAULTS.merge(environment_options(environment), url_options, options.compact)
       super(**settings, **checked(settings, environment))
     end
 
@@ -114,12 +110,6 @@ module PostgreSQL
       SOCKET_DIRECTORIES.find { File.socket?(File.join(it, ".s.PGSQL.#{port}")) } || SOCKET_DIRECTORIES.last
     end
 
-    def decode(component)
-      return if component.nil? || component.empty?
-
-      URI.decode_uri_component(component)
-    end
-
     def default_user(environment)
       environment.fetch('USER') { raise ArgumentError, 'no user given, and USER is not set' }
     end
@@ -129,21 +119,6 @@ module PostgreSQL
     def environment_options(environment)
       options = ENVIRONMENT_VARIABLES.transform_values { environment[it] }
       options.reject { |_name, value| value.nil? || value.empty? }
-    end
-
-    def query_options(query)
-      parameters = URI.decode_www_form(query.to_s).to_h
-      unsupported = parameters.keys - URL_PARAMETERS
-      raise ArgumentError, "unsupported URL parameters: #{unsupported.join(', ')}" if unsupported.any?
-
-      parameters.transform_keys(&:to_sym)
-    end
-
-    def parse_url(url)
-      uri = URI.parse(url)
-      return uri if URL_SCHEMES.include?(uri.scheme)
-
-      raise ArgumentError, "expected a postgresql:// or postgres:// URL, got #{uri.scheme}://"
     end
 
     def ssl_mode(value)
@@ -159,20 +134,6 @@ module PostgreSQL
 
       seconds = Integer(value)
       seconds if seconds.positive?
-    end
-
-    def url_options(url)
-      return {} if url.nil?
-
-      uri = parse_url(url)
-      from_authority = {
-        database: decode(uri.path.delete_prefix('/')),
-        host: decode(uri.hostname),
-        password: decode(uri.password),
-        port: uri.port,
-        user: decode(uri.user)
-      }
-      from_authority.compact.merge(query_options(uri.query))
     end
   end
 end
