@@ -5,6 +5,7 @@ require 'postgresql'
 require_relative 'support/server_helpers'
 require_relative 'support/session_fixtures'
 require_relative 'support/throwaway_server'
+require_relative 'support/tls_recording_server'
 require_relative 'support/tls_refusing_server'
 
 RSpec.configure do |config|

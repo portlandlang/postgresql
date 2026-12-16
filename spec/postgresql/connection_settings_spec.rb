@@ -323,6 +323,32 @@ RSpec.describe PostgreSQL::ConnectionSettings do
     end
   end
 
+  describe 'sslsni' do
+    let(:environment) { { 'USER' => 'alice' } }
+
+    it 'is on ("1") by default, like libpq' do
+      expect(described_class.new(environment:).sslsni).to eq('1')
+    end
+
+    it 'takes "0", or false, to turn it off' do
+      expect([described_class.new(environment:, sslsni: '0'), described_class.new(environment:, sslsni: false)])
+        .to all(have_attributes(sslsni: '0'))
+    end
+
+    it 'reads the sslsni URL parameter' do
+      expect(described_class.new(environment:, url: 'postgresql://db.example.com/shop?sslsni=0').sslsni).to eq('0')
+    end
+
+    it 'reads PGSSLSNI' do
+      expect(described_class.new(environment: environment.merge('PGSSLSNI' => '0')).sslsni).to eq('0')
+    end
+
+    it 'rejects other values' do
+      expect { described_class.new(environment:, sslsni: 'maybe') }
+        .to raise_error(ArgumentError, 'invalid sslsni value: "maybe"')
+    end
+  end
+
   describe '#startup_parameters' do
     it 'lists the parameters that have values' do
       settings = described_class.new(user: 'alice', database: 'shop')

@@ -17,6 +17,7 @@ module PostgreSQL
       sslkey: 'PGSSLKEY',
       sslmode: 'PGSSLMODE',
       sslrootcert: 'PGSSLROOTCERT',
+      sslsni: 'PGSSLSNI',
       user: 'PGUSER'
     }.freeze
 

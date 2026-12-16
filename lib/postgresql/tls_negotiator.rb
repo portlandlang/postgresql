@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'ipaddr'
 require 'openssl'
 
 module PostgreSQL
@@ -44,13 +45,30 @@ module PostgreSQL
     def failure(reason) = ConnectionError.new("connection to #{settings.address} failed: #{reason}")
 
     def handshake(socket)
-      tls = OpenSSL::SSL::SSLSocket.new(socket, TLSContext.new(settings).build)
-      tls.sync_close = true
+      tls = tls_socket(socket)
       tls.connect
       verify_host_name(tls.peer_cert) if settings.sslmode == 'verify-full'
       tls
     rescue OpenSSL::SSL::SSLError => error
       raise failure("SSL error: #{error.message}")
+    end
+
+    def ip_address?(host)
+      IPAddr.new(host)
+      true
+    rescue IPAddr::InvalidAddressError
+      false
+    end
+
+    # SNI carries host names only, so as in libpq, not IP addresses.
+    def server_name_indication? = settings.sslsni == '1' && !ip_address?(settings.host)
+
+    # Closing it closes socket too.
+    def tls_socket(socket)
+      tls = OpenSSL::SSL::SSLSocket.new(socket, TLSContext.new(settings).build)
+      tls.sync_close = true
+      tls.hostname = settings.host if server_name_indication?
+      tls
     end
 
     def verify_host_name(certificate)

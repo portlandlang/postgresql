@@ -404,6 +404,35 @@ RSpec.describe PostgreSQL::Connection, :server do
       end
     end
 
+    describe 'the TLS handshake' do
+      # What the client says in its handshake with a stand-in server.
+      def handshake(**)
+        recording = TLSRecordingServer.new(server.certificates)
+        begin
+          described_class.new(**server_options(port: recording.port, connect_timeout: 2, **))
+        rescue PostgreSQL::ConnectionError
+          # The stand-in hangs up after the handshake.
+        end
+        recording.stop
+      end
+
+      it 'sends the host name with SNI' do
+        expect(handshake(host: 'localhost').server_name).to eq('localhost')
+      end
+
+      it 'sends no SNI when sslsni is "0"' do
+        expect(handshake(host: 'localhost', sslsni: '0').server_name).to be_nil
+      end
+
+      it 'sends no SNI for an IP address, like libpq' do
+        expect(handshake(host: '127.0.0.1').server_name).to be_nil
+      end
+
+      it 'asks for the postgresql ALPN protocol, like libpq' do
+        expect(handshake.alpn_protocols).to eq(['postgresql'])
+      end
+    end
+
     # What the client sends after a server without TLS refuses it: the
     # protocol version from its StartupMessage, or nil.
     def protocol_version_after_refusal(sslmode)

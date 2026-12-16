@@ -12,6 +12,7 @@ module PostgreSQL
     :sslkey,
     :sslmode,
     :sslrootcert,
+    :sslsni,
     :user
   )
 
@@ -33,6 +34,7 @@ module PostgreSQL
       sslkey: nil,
       sslmode: nil,
       sslrootcert: nil,
+      sslsni: nil,
       user: nil
     }.freeze
 
@@ -48,8 +50,8 @@ module PostgreSQL
     SYSTEM_ROOTS = 'system'
 
     # Options are the members: application_name, connect_timeout, database,
-    # host, password, port, sslcert, sslkey, sslmode, sslrootcert, user.
-    # Unknown options raise ArgumentError.
+    # host, password, port, sslcert, sslkey, sslmode, sslrootcert, sslsni,
+    # user. Unknown options raise ArgumentError.
     #
     # connect_timeout is the most seconds to spend connecting, startup
     # included. nil, zero or less waits indefinitely, as in libpq.
@@ -65,10 +67,14 @@ module PostgreSQL
     # certificate with, ~/.postgresql/root.crt by default; or "system", for
     # the system's trusted roots, which makes sslmode verify-full by default.
     #
+    # sslsni is "1" (or true) to send the host name with SNI, as libpq does by
+    # default, or "0" (or false) not to. It's never sent for an IP address.
+    #
     # As in libpq, options win over the URL, which wins over environment
     # variables (PGHOST, PGPORT, PGUSER, PGPASSWORD, PGDATABASE, PGAPPNAME,
-    # PGCONNECT_TIMEOUT, PGSSLCERT, PGSSLKEY, PGSSLMODE, PGSSLROOTCERT). Pass an
-    # environment other than ENV to read them, USER and HOME from elsewhere.
+    # PGCONNECT_TIMEOUT, PGSSLCERT, PGSSLKEY, PGSSLMODE, PGSSLROOTCERT,
+    # PGSSLSNI). Pass an environment other than ENV to read them, USER and HOME
+    # from elsewhere.
     def initialize(environment: ENV, url: nil, **options)
       environment = ConnectionEnvironment.new(environment)
       url_options = url ? ConnectionURL.new(url).options : {}
@@ -117,7 +123,8 @@ module PostgreSQL
         sslcert: settings[:sslcert] || environment.postgresql_file('postgresql.crt'),
         sslkey: settings[:sslkey] || environment.postgresql_file('postgresql.key'),
         sslmode: ssl_mode(settings[:sslmode], sslrootcert: settings[:sslrootcert]),
-        sslrootcert: settings[:sslrootcert] || environment.postgresql_file('root.crt')
+        sslrootcert: settings[:sslrootcert] || environment.postgresql_file('root.crt'),
+        sslsni: ssl_sni(settings[:sslsni])
       }
     end
 
@@ -134,6 +141,14 @@ module PostgreSQL
       return mode unless system_roots && mode != 'verify-full'
 
       raise ArgumentError, "weak sslmode #{mode.inspect} may not be used with sslrootcert=system (use \"verify-full\")"
+    end
+
+    def ssl_sni(value)
+      case value
+      when nil, true, '1' then '1'
+      when false, '0'     then '0'
+      else raise ArgumentError, "invalid sslsni value: #{value.inspect}"
+      end
     end
 
     # Whole seconds, or nil for no limit.
