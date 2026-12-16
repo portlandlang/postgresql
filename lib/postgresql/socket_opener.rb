@@ -23,13 +23,13 @@ module PostgreSQL
       socket.setsockopt(Socket::IPPROTO_TCP, Socket::TCP_NODELAY, 1)
       socket
     rescue SystemCallError, SocketError => error
-      raise ConnectionError, "connection to #{settings.host}:#{settings.port} failed: #{error.message}"
+      raise ConnectionError, "connection to #{settings.address} failed: #{error.message}"
     end
 
     def unix
       UNIXSocket.new(settings.socket_path)
     rescue SystemCallError, SocketError => error
-      raise ConnectionError, "connection to socket \"#{settings.socket_path}\" failed: #{error.message}"
+      raise ConnectionError, "connection to #{settings.address} failed: #{error.message}"
     end
   end
 end

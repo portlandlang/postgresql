@@ -83,6 +83,14 @@ RSpec.describe PostgreSQL::ConnectionSettings do
       expect(settings).to have_attributes(unix_socket?: true, socket_path: '/var/run/postgresql/.s.PGSQL.6543')
     end
 
+    it 'describes its address as the socket path' do
+      expect(described_class.new(host: '/tmp', port: 6543).address).to eq('socket "/tmp/.s.PGSQL.6543"')
+    end
+
+    it 'describes a TCP address as host:port' do
+      expect(described_class.new(host: 'db.example.com', port: 6543).address).to eq('db.example.com:6543')
+    end
+
     it 'treats any other host as a TCP host' do
       expect(described_class.new(host: 'db.example.com')).to have_attributes(unix_socket?: false, socket_path: nil)
     end

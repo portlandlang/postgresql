@@ -58,6 +58,9 @@ module PostgreSQL
       super(**settings, connect_timeout:, database: settings[:database] || user, host:, port:, user:)
     end
 
+    # Where the server is, for messages: host:port, or the socket's path.
+    def address = unix_socket? ? "socket \"#{socket_path}\"" : "#{host}:#{port}"
+
     # The Unix socket's path, or nil for a TCP host.
     def socket_path = (File.join(host, ".s.PGSQL.#{port}") if unix_socket?)
 
