@@ -54,10 +54,14 @@ module PostgreSQL
       end
     end
 
+    # Whether the socket is a TLS one.
+    def ssl? = @socket.is_a?(OpenSSL::SSL::SSLSocket)
+
     # The most seconds to wait on each read or write; nil waits indefinitely.
-    # Past it, they raise IO::TimeoutError.
+    # Past it, they raise IO::TimeoutError. A TLS socket's reads and writes
+    # wait on the socket under it.
     def timeout=(seconds)
-      @socket.timeout = seconds
+      @socket.to_io.timeout = seconds
     end
 
     def write(message)

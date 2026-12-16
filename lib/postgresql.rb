@@ -16,6 +16,7 @@ require_relative 'postgresql/sasl_prep'
 require_relative 'postgresql/scram'
 require_relative 'postgresql/authenticator'
 require_relative 'postgresql/socket_opener'
+require_relative 'postgresql/tls_negotiator'
 require_relative 'postgresql/connection'
 
 # A PostgreSQL client, written in Ruby.

@@ -50,17 +50,31 @@ module PostgreSQL
       response.result
     end
 
+    # Whether the connection is encrypted with TLS.
+    def ssl? = @channel.ssl?
+
     private
 
-    # Opens the socket and finishes startup, within settings.connect_timeout.
+    # Opens the socket, starts TLS if the settings call for it, and finishes
+    # startup, all within settings.connect_timeout.
     def connect
       deadline = Deadline.new(settings.connect_timeout)
-      socket = SocketOpener.new(settings).open(timeout: deadline.remaining)
+      socket = open_socket(deadline)
       @channel = Channel.new(socket)
       start(deadline)
     rescue IO::TimeoutError
       socket&.close
       raise ConnectionError, "connection to #{settings.address} failed: timeout expired"
+    rescue StandardError
+      socket&.close
+      raise
+    end
+
+    # The socket to talk over, encrypted if the settings call for it. Closed
+    # if TLS can't be started.
+    def open_socket(deadline)
+      socket = SocketOpener.new(settings).open(timeout: deadline.remaining)
+      secure(socket, deadline)
     rescue StandardError
       socket&.close
       raise
@@ -83,6 +97,14 @@ module PostgreSQL
       return text if encoding == Encoding::BINARY
 
       text.encode(encoding)
+    end
+
+    def secure(socket, deadline)
+      negotiator = TLSNegotiator.new(settings)
+      return socket unless negotiator.attempt?
+
+      socket.timeout = deadline.remaining
+      negotiator.negotiate(socket)
     end
 
     # Startup must finish by the deadline. The socket's timeout is reset to

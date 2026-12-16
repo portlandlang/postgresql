@@ -273,6 +273,59 @@ RSpec.describe PostgreSQL::Connection, :server do
     end
   end
 
+  describe 'TLS' do
+    def ssl_in_use(connection) = connection.query('select ssl from pg_stat_ssl where pid = pg_backend_pid()').rows
+
+    it 'uses TLS by default when the server offers it' do
+      connection = described_class.new(**server_options)
+
+      expect([connection.ssl?, ssl_in_use(connection)]).to eq([true, [['t']]])
+    ensure
+      connection&.close
+    end
+
+    it 'does not use TLS when sslmode is disable' do
+      connection = described_class.new(**server_options(sslmode: 'disable'))
+
+      expect([connection.ssl?, ssl_in_use(connection)]).to eq([false, [['f']]])
+    ensure
+      connection&.close
+    end
+
+    it 'does not use TLS over a Unix socket, even when it is required, like libpq' do
+      connection = described_class.new(**server_options(host: server.socket_directory, sslmode: 'require'))
+
+      expect(connection.ssl?).to be(false)
+    ensure
+      connection&.close
+    end
+
+    it 'raises a ConnectionError when TLS is required and the server refuses it' do
+      refusing = TLSRefusingServer.new
+
+      expect { described_class.new(**server_options(port: refusing.port, sslmode: 'require', connect_timeout: 2)) }
+        .to raise_error(PostgreSQL::ConnectionError, /server does not support SSL, but SSL was required/)
+    ensure
+      refusing&.stop
+    end
+
+    # What the client sends after a server without TLS refuses it: the
+    # protocol version from its StartupMessage, or nil.
+    def protocol_version_after_refusal(sslmode)
+      refusing = TLSRefusingServer.new
+      begin
+        described_class.new(**server_options(port: refusing.port, sslmode:, connect_timeout: 2))
+      rescue PostgreSQL::ConnectionError
+        # The stand-in hangs up after the StartupMessage.
+      end
+      refusing.stop.received&.byteslice(4, 4)&.unpack1('l>')
+    end
+
+    it 'carries on unencrypted when the server refuses TLS and sslmode is prefer' do
+      expect(protocol_version_after_refusal('prefer')).to eq(PostgreSQL::Protocol::VERSION_3_0)
+    end
+  end
+
   it 'connects over a Unix socket' do
     connection = described_class.new(**server_options(host: server.socket_directory))
 
