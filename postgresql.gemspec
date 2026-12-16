@@ -13,6 +13,9 @@ Gem::Specification.new do |spec|
 
   spec.required_ruby_version = '>= 4.0'
 
+  # Blocks `gem push` and `rake release` to RubyGems.org. The `postgresql` name
+  # there belongs to the original gem; don't release without coordinating first.
+  spec.metadata['allowed_push_host']     = "TODO: Set to your gem server 'https://example.com'"
   spec.metadata['homepage_uri']          = spec.homepage
   spec.metadata['source_code_uri']       = 'https://github.com/portlandlang/postgresql'
   spec.metadata['changelog_uri']         = 'https://github.com/portlandlang/postgresql/blob/main/CHANGELOG.md'
