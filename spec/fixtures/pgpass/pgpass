@@ -1,0 +1,9 @@
+# Comments and blank lines are skipped.
+
+db.example.com:5432:shop:alice:alice-shop
+db.example.com:5432:*:alice:alice-anywhere
+*:*:*:bob:bob\:colon\\backslash
+localhost:5432:*:carol:carol-local
+/var/sockets:5432:*:carol:carol-socket
+db.example.com:5432:shop:dave:colons:in:the:password
+too:few:fields

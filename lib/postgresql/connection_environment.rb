@@ -14,6 +14,7 @@ module PostgreSQL
       host: 'PGHOST',
       max_protocol_version: 'PGMAXPROTOCOLVERSION',
       min_protocol_version: 'PGMINPROTOCOLVERSION',
+      passfile: 'PGPASSFILE',
       password: 'PGPASSWORD',
       port: 'PGPORT',
       sslcert: 'PGSSLCERT',
@@ -38,12 +39,15 @@ module PostgreSQL
       options.reject { |_name, value| value.nil? || value.empty? }
     end
 
-    # A file in ~/.postgresql, where libpq looks for TLS files by default.
-    # HOME comes first, as in libpq.
-    def postgresql_file(name)
+    # A file in the home directory, like ~/.pgpass. HOME comes first, as in
+    # libpq.
+    def home_file(name)
       home = @variables.fetch('HOME') { Dir.home }
-      File.join(home, '.postgresql', name)
+      File.join(home, name)
     end
+
+    # A file in ~/.postgresql, where libpq looks for TLS files by default.
+    def postgresql_file(name) = home_file(File.join('.postgresql', name))
 
     def user = @variables.fetch('USER') { raise ArgumentError, 'no user given, and USER is not set' }
   end
