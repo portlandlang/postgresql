@@ -20,6 +20,12 @@ module PostgreSQL
       nil
     end
 
+    # See Connection#copy_in.
+    def copy_in(sql, &input) = copy(sql, Copy.new(@channel, encoding:, outgoing:, input:))
+
+    # See Connection#copy_out.
+    def copy_out(sql, &output) = copy(sql, Copy.new(@channel, encoding:, outgoing:, output:))
+
     # See Connection#each_row. Runs sql, or the prepared statement named
     # statement if there's no sql.
     def each_row(params, batch_size:, sql: nil, statement: '', &)
@@ -40,7 +46,7 @@ module PostgreSQL
 
       write(*pipeline.messages, Protocol::Frontend::Sync.new)
       response = QueryResponse.new(encoding:)
-      read_until_ready { query_message(it, response) }
+      read_until_ready { response.add(it) }
       response.results
     end
 
@@ -70,6 +76,25 @@ module PostgreSQL
     private
 
     def encoding = @channel.encoding
+
+    # Runs sql as a simple query, with copy handling its COPY. Reads up to
+    # ReadyForQuery however it ends, even by an error or a block leaving
+    # early, so the connection's ready for more.
+    def copy(sql, copy)
+      write(Protocol::Frontend::Query.new(sql: outgoing.convert(sql)))
+      response = QueryResponse.new(encoding:)
+      read_copy_response(copy, response)
+      copy.raise_input_error
+      response.result
+    end
+
+    def read_copy_response(copy, response)
+      finished = false
+      read_until_ready { copy.handles?(it) ? copy.handle(it) : response.add(it) }
+      finished = true
+    ensure
+      read_until_ready { nil } unless finished || @channel.closed?
+    end
 
     # Runs the bound portal a batch at a time, yielding each row. Syncs
     # however it ends, even by an error or the block leaving early, so the
@@ -105,26 +130,12 @@ module PostgreSQL
       @channel.write(*messages)
     end
 
-    # ParseComplete, BindComplete, NoData and the like carry nothing a Result
-    # needs.
-    def query_message(message, response)
-      case message
-      when Protocol::Backend::BindComplete, Protocol::Backend::CloseComplete,
-           Protocol::Backend::NoData, Protocol::Backend::ParseComplete then nil
-      when Protocol::Backend::CommandComplete    then response.complete(message.tag)
-      when Protocol::Backend::DataRow            then response.add_row(message.values)
-      when Protocol::Backend::EmptyQueryResponse then response.empty
-      when Protocol::Backend::ErrorResponse      then response.fail(message.fields)
-      when Protocol::Backend::RowDescription     then response.describe(message.fields)
-      else raise ProtocolError, "unexpected #{message.class.name} in a query response"
-      end
-    end
-
     # The Result of the messages up to ReadyForQuery, or the error the server
     # reported.
     def read_response
+      copy = Copy.new(@channel, encoding:, outgoing:)
       response = QueryResponse.new(encoding:)
-      read_until_ready { query_message(it, response) }
+      read_until_ready { copy.handles?(it) ? copy.handle(it) : response.add(it) }
       response.result
     end
 

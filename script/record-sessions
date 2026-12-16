@@ -20,6 +20,8 @@ SESSIONS = {
   'cancel' => 'select pg_sleep(10)',
   'cleartext_password' => 'select 1',
   'command' => 'create temporary table things (id integer)',
+  'copy_out' => "copy (values (1, 'one'), (2, null)) to stdout",
+  'copy_out_binary' => "copy (values (1, 'one')) to stdout with (format binary)",
   'empty_query' => ';',
   'error' => 'select 1 / 0',
   'md5_password' => 'select 1',
@@ -40,6 +42,11 @@ SCRIPTS = {
   'bind' => "select $1::integer + 1 as next \\bind 41 \\g\n",
   'bind_command' => "create temporary table things (id integer) \\bind \\g\n",
   'bind_error' => "select 1 / $1::integer \\bind 0 \\g\n",
+  'copy_in' => "create temporary table things (id integer, name text);\n" \
+               "copy things from stdin;\n" \
+               "1\tone\n" \
+               "2\t\\N\n" \
+               "\\.\n",
   'describe' => "select $1::integer as number \\gdesc\n",
   'flush' => "\\startpipeline\n" \
              "select $1::integer as number \\bind 1 \\sendpipeline\n" \
