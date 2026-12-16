@@ -5,6 +5,7 @@ source 'https://rubygems.org'
 # Specify your gem's dependencies in postgresql.gemspec
 gemspec
 
+gem 'async'
 gem 'irb'
 gem 'rake'
 gem 'rspec'

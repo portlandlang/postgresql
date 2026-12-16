@@ -64,6 +64,80 @@ RSpec.describe PostgreSQL::Connection, :server do
     )
   end
 
+  describe '#query' do
+    subject(:connection) { described_class.new(**server_options) }
+
+    after { connection.close }
+
+    it 'returns rows of strings, with NULL as nil' do
+      result = connection.query("select 1 as number, 'one' as name union all select 2, null")
+
+      expect(result.to_a).to eq([{ 'number' => '1', 'name' => 'one' }, { 'number' => '2', 'name' => nil }])
+    end
+
+    it 'returns the command tag of a statement without rows' do
+      result = connection.query('create temporary table things (id integer)')
+
+      expect(result).to have_attributes(command_tag: 'CREATE TABLE', rows: [])
+    end
+
+    it 'counts affected rows' do
+      connection.query('create temporary table things (id integer)')
+
+      expect(connection.query('insert into things values (1), (2), (3)').affected_rows).to eq(3)
+    end
+
+    it 'returns the last result of several statements' do
+      expect(connection.query('select 1 as first; select 2 as second').to_a).to eq([{ 'second' => '2' }])
+    end
+
+    it 'returns an empty result for an empty query' do
+      expect(connection.query(';')).to have_attributes(columns: [], rows: [], command_tag: nil)
+    end
+
+    it 'tracks the transaction status' do
+      connection.query('begin')
+
+      expect(connection.transaction_status).to eq(:in_transaction)
+    end
+
+    it 'keeps server parameters up to date' do
+      connection.query("set application_name = 'renamed'")
+
+      expect(connection.parameters['application_name']).to eq('renamed')
+    end
+
+    it 'raises a ServerError for an error, by SQLSTATE' do
+      expect { connection.query('select 1 / 0') }
+        .to raise_error(an_instance_of(PostgreSQL::ServerError).and(having_attributes(code: '22012')))
+    end
+
+    def divide_by_zero
+      connection.query('select 1 / 0')
+    rescue PostgreSQL::ServerError
+      # expected
+    end
+
+    it 'stays usable after an error' do
+      divide_by_zero
+
+      expect(connection.query('select 1 as one').rows).to eq([['1']])
+    end
+
+    it 'marks a transaction failed after an error inside it' do
+      connection.query('begin')
+      divide_by_zero
+
+      expect(connection.transaction_status).to eq(:failed)
+    end
+
+    it 'raises a ConnectionError once closed' do
+      connection.close
+
+      expect { connection.query('select 1') }.to raise_error(PostgreSQL::ConnectionError, /closed/)
+    end
+  end
+
   it 'raises a ConnectionError when nothing is listening' do
     listener = TCPServer.new('127.0.0.1', 0)
     port = listener.addr[1]

@@ -44,6 +44,21 @@ module PostgreSQL
     # server_encoding, client_encoding, TimeZone, and others.
     def parameters = @parameters.dup
 
+    # Runs sql as a simple query and returns a Result. sql can hold several
+    # statements; the Result is the last one's. Raises ServerError if the
+    # server reports an error, after which the connection is still usable.
+    def query(sql)
+      raise ConnectionError, 'connection is closed' if closed?
+
+      write(Protocol::Frontend::Query.new(sql:))
+      response = QueryResponse.new
+      until (message = read_message).is_a?(Protocol::Backend::ReadyForQuery)
+        query_message(message, response)
+      end
+      @transaction_status = message.transaction_status
+      response.result
+    end
+
     private
 
     # libpq turns off Nagle's algorithm too, so small messages go out at once.
@@ -55,11 +70,30 @@ module PostgreSQL
       raise ConnectionError, "connection to #{settings.host}:#{settings.port} failed: #{error.message}"
     end
 
-    def read_message
-      message = @reader.read_message
-      raise ConnectionError, 'server closed the connection unexpectedly' if message.nil?
+    def query_message(message, response)
+      case message
+      when Protocol::Backend::CommandComplete    then response.complete(message.tag)
+      when Protocol::Backend::DataRow            then response.add_row(message.values)
+      when Protocol::Backend::EmptyQueryResponse then response.empty
+      when Protocol::Backend::ErrorResponse      then response.fail(message.fields)
+      when Protocol::Backend::RowDescription     then response.describe(message.fields)
+      else raise ProtocolError, "unexpected #{message.class.name} in a query response"
+      end
+    end
 
-      message
+    # The next message, after handling any that can arrive at any time:
+    # ParameterStatus updates parameters, and notices are dropped for now.
+    def read_message
+      loop do
+        message = @reader.read_message
+        raise ConnectionError, 'server closed the connection unexpectedly' if message.nil?
+
+        case message
+        when Protocol::Backend::NoticeResponse  then nil
+        when Protocol::Backend::ParameterStatus then @parameters[message.name] = message.value
+        else return message
+        end
+      end
     end
 
     def start
@@ -72,10 +106,9 @@ module PostgreSQL
 
     def startup_message(message)
       case message
-      when Protocol::Backend::AuthenticationOk, Protocol::Backend::NoticeResponse then nil
-      when Protocol::Backend::BackendKeyData  then @process_id = message.process_id
-      when Protocol::Backend::ErrorResponse   then raise ServerError, message.fields
-      when Protocol::Backend::ParameterStatus then @parameters[message.name] = message.value
+      when Protocol::Backend::AuthenticationOk then nil
+      when Protocol::Backend::BackendKeyData   then @process_id = message.process_id
+      when Protocol::Backend::ErrorResponse    then raise ServerError, message.fields
       else raise ProtocolError, "unexpected #{message.class.name} during startup"
       end
     end
