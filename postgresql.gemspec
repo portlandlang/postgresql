@@ -1,26 +1,45 @@
-# coding: utf-8
-lib = File.expand_path('../lib', __FILE__)
-$LOAD_PATH.unshift(lib) unless $LOAD_PATH.include?(lib)
-require 'postgresql/version'
+# frozen_string_literal: true
+
+require_relative "lib/postgresql/version"
 
 Gem::Specification.new do |spec|
-  spec.name          = "postgresql"
-  spec.version       = Postgresql::VERSION
-  spec.authors       = ["schneems"]
-  spec.email         = ["richard.schneeman@gmail.com"]
+  spec.name = "postgresql"
+  spec.version = Postgresql::VERSION
+  spec.authors = ["Shane Becker"]
+  spec.email = ["veganstraightedge@gmail.com"]
 
-  spec.summary       = %q{Requires 'pg', the Postgresql client for Ruby}
-  spec.description   = %q{Requires 'pg', the Postgresql client for Ruby}
-  spec.homepage      = "https://github.com/schneems/postgresql"
-  spec.license       = "MIT"
+  spec.summary = "TODO: Write a short summary, because RubyGems requires one."
+  spec.description = "TODO: Write a longer description or delete this line."
+  spec.homepage = "https://github.com/veganstraightedge/postgresql"
+  spec.license = "MIT"
+  spec.required_ruby_version = ">= 3.2.0"
+  spec.metadata["allowed_push_host"] = "TODO: Set to your gem server 'https://example.com'"
+  spec.metadata["homepage_uri"] = spec.homepage
+  spec.metadata["source_code_uri"] = "https://github.com/veganstraightedge/postgresql"
+  spec.metadata["changelog_uri"] = "https://github.com/veganstraightedge/postgresql/blob/main/CHANGELOG.md"
 
-  spec.files         = `git ls-files -z`.split("\x0").reject { |f| f.match(%r{^(test|spec|features)/}) }
-  spec.bindir        = "exe"
-  spec.executables   = spec.files.grep(%r{^exe/}) { |f| File.basename(f) }
+  # Uncomment the line below to require MFA for gem pushes.
+  # This helps protect your gem from supply chain attacks by ensuring
+  # no one can publish a new version without multi-factor authentication.
+  # See: https://guides.rubygems.org/mfa-requirement-opt-in/
+  # spec.metadata["rubygems_mfa_required"] = "true"
+
+  # Specify which files should be added to the gem when it is released.
+  # The `git ls-files -z` loads the files in the RubyGem that have been added into git.
+  gemspec = File.basename(__FILE__)
+  spec.files = IO.popen(%w[git ls-files -z], chdir: __dir__, err: IO::NULL) do |ls|
+    ls.readlines("\x0", chomp: true).reject do |f|
+      (f == gemspec) ||
+        f.start_with?(*%w[bin/ Gemfile .gitignore .rspec spec/ .github/ .rubocop.yml])
+    end
+  end
+  spec.bindir = "exe"
+  spec.executables = spec.files.grep(%r{\Aexe/}) { |f| File.basename(f) }
   spec.require_paths = ["lib"]
 
-  spec.add_dependency "pg"
-  spec.add_development_dependency "bundler", "~> 1.10"
-  spec.add_development_dependency "rake", "~> 10.0"
-  spec.add_development_dependency "rspec"
+  # Uncomment to register a new dependency of your gem
+  # spec.add_dependency "example-gem", ">= 1.0"
+
+  # For more information and examples about making a new gem, check out our
+  # guide at: https://guides.rubygems.org/make-your-own-gem/
 end
