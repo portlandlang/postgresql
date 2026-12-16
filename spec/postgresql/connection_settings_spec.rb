@@ -144,6 +144,38 @@ RSpec.describe PostgreSQL::ConnectionSettings do
     end
   end
 
+  describe 'connect timeout' do
+    let(:environment) { { 'USER' => 'alice' } }
+
+    it 'waits indefinitely by default' do
+      expect(described_class.new(environment:).connect_timeout).to be_nil
+    end
+
+    it 'takes seconds as a keyword option' do
+      expect(described_class.new(environment:, connect_timeout: 10).connect_timeout).to eq(10)
+    end
+
+    it 'reads the connect_timeout URL parameter' do
+      settings = described_class.new(environment:, url: 'postgresql://db.example.com/shop?connect_timeout=10')
+
+      expect(settings.connect_timeout).to eq(10)
+    end
+
+    it 'reads PGCONNECT_TIMEOUT' do
+      settings = described_class.new(environment: environment.merge('PGCONNECT_TIMEOUT' => '10'))
+
+      expect(settings.connect_timeout).to eq(10)
+    end
+
+    it 'waits indefinitely for zero or less, like libpq' do
+      expect(described_class.new(environment:, connect_timeout: 0).connect_timeout).to be_nil
+    end
+
+    it 'rejects a timeout that is not a whole number' do
+      expect { described_class.new(environment:, connect_timeout: 'soon') }.to raise_error(ArgumentError)
+    end
+  end
+
   describe '#startup_parameters' do
     it 'lists the parameters that have values' do
       settings = described_class.new(user: 'alice', database: 'shop')
