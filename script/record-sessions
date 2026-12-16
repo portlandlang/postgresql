@@ -39,6 +39,11 @@ SCRIPTS = {
   'bind_command' => "create temporary table things (id integer) \\bind \\g\n",
   'bind_error' => "select 1 / $1::integer \\bind 0 \\g\n",
   'describe' => "select $1::integer as number \\gdesc\n",
+  'flush' => "\\startpipeline\n" \
+             "select $1::integer as number \\bind 1 \\sendpipeline\n" \
+             "\\flushrequest\n" \
+             "\\getresults\n" \
+             "\\endpipeline\n",
   'prepared' => "select $1::text as greeting \\parse greet\n" \
                 "\\bind_named greet hello \\g\n" \
                 "\\close_prepared greet\n"
