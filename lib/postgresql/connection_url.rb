@@ -29,8 +29,11 @@ module PostgreSQL
     ].freeze
     SCHEMES = %w[postgres postgresql].freeze
 
+    # The URL can have several hosts, comma-separated, each with or without a
+    # port, as in libpq.
     def initialize(url)
-      @uri = URI.parse(url)
+      @hosts = URLHosts.new(url)
+      @uri = URI.parse(@hosts.url)
       return if SCHEMES.include?(@uri.scheme)
 
       raise ArgumentError, "expected a postgresql:// or postgres:// URL, got #{@uri.scheme}://"
@@ -46,7 +49,7 @@ module PostgreSQL
         port: @uri.port,
         user: decode(@uri.user)
       }
-      from_authority.compact.merge(query_options)
+      from_authority.merge(@hosts.options).compact.merge(query_options)
     end
 
     private

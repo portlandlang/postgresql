@@ -47,7 +47,7 @@ module PostgreSQL
     def open_to_others? = File.stat(@path).mode.anybits?(0o077)
 
     def matched_host(host)
-      ConnectionSettings::SOCKET_DIRECTORIES.include?(host) ? 'localhost' : host
+      ServerList::SOCKET_DIRECTORIES.include?(host) ? 'localhost' : host
     end
 
     def matches?(fields, wanted)
