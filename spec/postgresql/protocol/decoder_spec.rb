@@ -148,6 +148,45 @@ RSpec.describe PostgreSQL::Protocol::Decoder do
     )
   end
 
+  describe 'COPY' do
+    def copy_data(data) = PostgreSQL::Protocol::Backend::CopyData.new(data:)
+    def copy_done = PostgreSQL::Protocol::Backend::CopyDone.new
+
+    it 'decodes a COPY TO STDOUT: its rows, one per CopyData' do
+      expect(query_response('copy_out')).to eq(
+        [
+          PostgreSQL::Protocol::Backend::CopyOutResponse.new(format: :text, column_formats: %i[text text]),
+          copy_data("1\tone\n"),
+          copy_data("2\t\\N\n"),
+          copy_done,
+          command_complete('COPY 2'),
+          ready
+        ]
+      )
+    end
+
+    it 'decodes a binary COPY TO STDOUT' do
+      expect(query_response('copy_out_binary').first)
+        .to eq(PostgreSQL::Protocol::Backend::CopyOutResponse.new(format: :binary, column_formats: %i[binary binary]))
+    end
+
+    it 'keeps CopyData binary' do
+      data = query_response('copy_out_binary')[1].data
+
+      expect([data.encoding, data.byteslice(0, 6)]).to eq([Encoding::BINARY, 'PGCOPY'.b])
+    end
+
+    it 'decodes a COPY FROM STDIN' do
+      expect(query_response('copy_in').drop(2)).to eq(
+        [
+          PostgreSQL::Protocol::Backend::CopyInResponse.new(format: :text, column_formats: %i[text text]),
+          command_complete('COPY 2'),
+          ready
+        ]
+      )
+    end
+  end
+
   it 'decodes an empty query' do
     expect(query_response('empty_query')).to eq([PostgreSQL::Protocol::Backend::EmptyQueryResponse.new, ready])
   end

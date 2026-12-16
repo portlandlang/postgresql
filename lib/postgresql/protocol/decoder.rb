@@ -36,6 +36,8 @@ module PostgreSQL
         when 'C' then Backend::CommandComplete.new(tag: text(payload.cstring))
         when 'D' then data_row(payload)
         when 'E' then Backend::ErrorResponse.new(fields: error_fields(payload))
+        when 'G' then Backend::CopyInResponse.new(**copy_formats(payload))
+        when 'H' then Backend::CopyOutResponse.new(**copy_formats(payload))
         when 'I' then Backend::EmptyQueryResponse.new
         when 'K' then backend_key_data(payload)
         when 'N' then Backend::NoticeResponse.new(fields: error_fields(payload))
@@ -43,6 +45,8 @@ module PostgreSQL
         when 'S' then parameter_status(payload)
         when 'T' then row_description(payload)
         when 'Z' then ready_for_query(payload)
+        when 'c' then Backend::CopyDone.new
+        when 'd' then Backend::CopyData.new(data: payload.rest)
         when 'n' then Backend::NoData.new
         when 's' then Backend::PortalSuspended.new
         when 't' then Backend::ParameterDescription.new(type_oids: Array.new(payload.int16) { payload.uint32 })
@@ -73,6 +77,13 @@ module PostgreSQL
           type_modifier: payload.int32,
           format: format(payload.int16)
         )
+      end
+
+      # A COPY's overall format, an int8, then each column's, as int16s.
+      def copy_formats(payload)
+        format = format(payload.byte.unpack1('C'))
+        column_formats = Array.new(payload.int16) { format(payload.int16) }
+        { format:, column_formats: }
       end
 
       def format(code)
