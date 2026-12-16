@@ -27,7 +27,7 @@ module PostgreSQL
             Protocol::Frontend::Describe.new(target: :statement, name:),
             Protocol::Frontend::Sync.new)
       description = StatementDescription.new
-      read_until_ready { description_message(it, description) }
+      read_until_ready { description.add(it) }
       description.statement(name:, session: self)
     end
 
@@ -50,16 +50,6 @@ module PostgreSQL
     private
 
     def encoding = @channel.encoding
-
-    def description_message(message, description)
-      case message
-      when Protocol::Backend::NoData, Protocol::Backend::ParseComplete then nil
-      when Protocol::Backend::ErrorResponse        then description.fail(message.fields)
-      when Protocol::Backend::ParameterDescription then description.parameters(message.type_oids)
-      when Protocol::Backend::RowDescription       then description.describe(message.fields)
-      else raise ProtocolError, "unexpected #{message.class.name} in a statement description"
-      end
-    end
 
     # Converts queries and parameters to the client encoding, as it is now.
     def outgoing = OutgoingText.new(encoding)
