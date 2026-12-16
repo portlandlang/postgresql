@@ -24,6 +24,9 @@ class ThrowawayServer
   def host     = HOST
   def user     = USER
 
+  # The directory holding the server's Unix socket.
+  def socket_directory = directory
+
   def start
     check_version
     @directory = Dir.mktmpdir('postgresql-', '/tmp')
