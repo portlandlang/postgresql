@@ -21,6 +21,7 @@ SESSIONS = {
   'command' => 'create temporary table things (id integer)',
   'empty_query' => ';',
   'error' => 'select 1 / 0',
+  'md5_password' => 'select 1',
   'multiple_statements' => 'select 1; select 2',
   'notice' => "do $$ begin raise notice 'hello'; end $$",
   'rows' => "select * from (values (1, 'one'), (2, null)) as numbers(number, name)",
@@ -33,6 +34,7 @@ SESSIONS = {
 # role.
 PASSWORD_SESSIONS = {
   'cleartext_password' => :password_user,
+  'md5_password' => :md5_user,
   'scram_sha_256' => :scram_user
 }.freeze
 
@@ -67,6 +69,7 @@ end
 # The user and password psql logs in with for the session.
 def login(name:, server:)
   case PASSWORD_SESSIONS[name]
+  when :md5_user      then { user: server.md5_user, password: server.password }
   when :password_user then { user: server.password_user, password: server.password }
   when :scram_user    then { user: server.scram_user, password: server.password }
   else { user: server.user, password: nil }

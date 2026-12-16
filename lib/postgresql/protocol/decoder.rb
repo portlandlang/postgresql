@@ -82,6 +82,7 @@ module PostgreSQL
         case request
         when 0  then Backend::AuthenticationOk.new
         when 3  then Backend::AuthenticationCleartextPassword.new
+        when 5  then Backend::AuthenticationMD5Password.new(salt: payload.bytes(4))
         when 10 then Backend::AuthenticationSASL.new(mechanisms: sasl_mechanisms(payload))
         when 11 then Backend::AuthenticationSASLContinue.new(data: payload.rest)
         when 12 then Backend::AuthenticationSASLFinal.new(data: payload.rest)
