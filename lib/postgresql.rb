@@ -24,6 +24,8 @@ require_relative 'postgresql/tls_context'
 require_relative 'postgresql/tls_negotiator'
 require_relative 'postgresql/tls_server_end_point'
 require_relative 'postgresql/connector'
+require_relative 'postgresql/prepared_statement'
+require_relative 'postgresql/statement_description'
 require_relative 'postgresql/session'
 require_relative 'postgresql/connection'
 

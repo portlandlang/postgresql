@@ -10,15 +10,40 @@ module PostgreSQL
     def initialize(channel, transaction_status:)
       @channel = channel
       @transaction_status = transaction_status
+      @statement_count = 0
+    end
+
+    # Frees the prepared statement named name.
+    def close_statement(name)
+      write(Protocol::Frontend::Close.new(target: :statement, name:), Protocol::Frontend::Sync.new)
+      read_response
+      nil
+    end
+
+    # See Connection#prepare.
+    def prepare(sql)
+      name = next_statement_name
+      write(Protocol::Frontend::Parse.new(name:, sql: outgoing_text(sql)),
+            Protocol::Frontend::Describe.new(target: :statement, name:),
+            Protocol::Frontend::Sync.new)
+      description = StatementDescription.new
+      read_until_ready { description_message(it, description) }
+      description.statement(name:, session: self)
     end
 
     # See Connection#query.
     def query(sql, params)
       if params.empty?
-        @channel.write(Protocol::Frontend::Query.new(sql: outgoing_text(sql)))
+        write(Protocol::Frontend::Query.new(sql: outgoing_text(sql)))
       else
-        @channel.write(*extended_query(sql, params))
+        write(Protocol::Frontend::Parse.new(sql: outgoing_text(sql)), *run_messages('', params))
       end
+      read_response
+    end
+
+    # Runs the prepared statement named name with params.
+    def query_prepared(name, params)
+      write(*run_messages(name, params))
       read_response
     end
 
@@ -26,14 +51,35 @@ module PostgreSQL
 
     def encoding = @channel.encoding
 
-    # The messages that run sql once with params, through the unnamed
-    # statement and portal.
-    def extended_query(sql, params)
-      [Protocol::Frontend::Parse.new(sql: outgoing_text(sql)),
-       Protocol::Frontend::Bind.new(values: parameter_values(params)),
+    def description_message(message, description)
+      case message
+      when Protocol::Backend::NoData, Protocol::Backend::ParseComplete then nil
+      when Protocol::Backend::ErrorResponse        then description.fail(message.fields)
+      when Protocol::Backend::ParameterDescription then description.parameters(message.type_oids)
+      when Protocol::Backend::RowDescription       then description.describe(message.fields)
+      else raise ProtocolError, "unexpected #{message.class.name} in a statement description"
+      end
+    end
+
+    # A name for a new prepared statement, unique to this session.
+    def next_statement_name
+      @statement_count += 1
+      "postgresql_ruby_#{@statement_count}"
+    end
+
+    # The messages that run the statement named statement, once, with
+    # params, through the unnamed portal.
+    def run_messages(statement, params)
+      [Protocol::Frontend::Bind.new(statement:, values: parameter_values(params)),
        Protocol::Frontend::Describe.new(target: :portal),
        Protocol::Frontend::Execute.new,
        Protocol::Frontend::Sync.new]
+    end
+
+    def write(*messages)
+      raise ConnectionError, 'connection is closed' if @channel.closed?
+
+      @channel.write(*messages)
     end
 
     # Text for each parameter, in the client encoding, or nil for NULL.
@@ -47,11 +93,12 @@ module PostgreSQL
       end
     end
 
-    # The messages after ParseComplete, BindComplete, NoData and the like
-    # carry nothing a Result needs.
+    # ParseComplete, BindComplete, NoData and the like carry nothing a Result
+    # needs.
     def query_message(message, response)
       case message
-      when Protocol::Backend::BindComplete, Protocol::Backend::NoData, Protocol::Backend::ParseComplete then nil
+      when Protocol::Backend::BindComplete, Protocol::Backend::CloseComplete,
+           Protocol::Backend::NoData, Protocol::Backend::ParseComplete then nil
       when Protocol::Backend::CommandComplete    then response.complete(message.tag)
       when Protocol::Backend::DataRow            then response.add_row(message.values)
       when Protocol::Backend::EmptyQueryResponse then response.empty
@@ -65,11 +112,17 @@ module PostgreSQL
     # reported.
     def read_response
       response = QueryResponse.new(encoding:)
+      read_until_ready { query_message(it, response) }
+      response.result
+    end
+
+    # Yields each message up to ReadyForQuery, then notes the transaction
+    # status.
+    def read_until_ready
       until (message = @channel.read_message).is_a?(Protocol::Backend::ReadyForQuery)
-        query_message(message, response)
+        yield message
       end
       @transaction_status = message.transaction_status
-      response.result
     end
 
     # Text converted to the client encoding. With a binary client encoding

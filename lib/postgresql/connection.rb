@@ -32,6 +32,11 @@ module PostgreSQL
     # server_encoding, client_encoding, TimeZone, and others.
     def parameters = @channel.parameters
 
+    # Prepares sql, one statement with $1, $2, … for its parameters, on the
+    # server, and returns a PreparedStatement to run it with. Raises
+    # ServerError if the server can't prepare it.
+    def prepare(sql) = @session.prepare(sql)
+
     # Runs sql and returns a Result. Raises ServerError if the server reports
     # an error, after which the connection is still usable.
     #
@@ -41,11 +46,7 @@ module PostgreSQL
     # With params, sql is one statement, with $1, $2, … for them. They're
     # sent apart from it, as text, never put into it: nil is NULL, a String
     # goes as it is, and anything else as its to_s.
-    def query(sql, *params)
-      raise ConnectionError, 'connection is closed' if closed?
-
-      @session.query(sql, params)
-    end
+    def query(sql, *params) = @session.query(sql, params)
 
     # Whether the connection is encrypted with TLS.
     def ssl? = @channel.ssl?
