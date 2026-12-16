@@ -7,16 +7,19 @@ module PostgreSQL
   class Authenticator
     attr_reader :settings
 
-    def initialize(settings, crypto: PostgreSQL.crypto)
+    # server_certificate is the server's TLS certificate, for channel
+    # binding, or nil without TLS.
+    def initialize(settings, crypto: PostgreSQL.crypto, server_certificate: nil)
       @settings = settings
       @crypto = crypto
+      @channel_binding = ChannelBinding.new(settings, server_certificate:)
     end
 
     # The frontend message that answers request, or nil when there's nothing
     # to send.
     def response_to(request)
       case request
-      when Protocol::Backend::AuthenticationCleartextPassword then Protocol::Frontend::PasswordMessage.new(password:)
+      when Protocol::Backend::AuthenticationCleartextPassword then cleartext_password
       when Protocol::Backend::AuthenticationMD5Password       then md5_password(request.salt)
       when Protocol::Backend::AuthenticationOk                then accepted
       when Protocol::Backend::AuthenticationSASL              then start_sasl(request.mechanisms)
@@ -32,10 +35,17 @@ module PostgreSQL
     # before it accepts the connection. Otherwise the server could be
     # anyone.
     def accepted
-      return if @scram.nil? || @scram_verified
+      if @scram && !@scram_verified
+        raise ConnectionError, "connection to #{settings.address} failed: " \
+                               'server accepted the connection before SCRAM finished'
+      end
 
-      raise ConnectionError, "connection to #{settings.address} failed: " \
-                             'server accepted the connection before SCRAM finished'
+      @channel_binding.check_accepted(bound: @mechanism == SCRAM::MECHANISM_PLUS)
+    end
+
+    def cleartext_password
+      @channel_binding.check_password_request
+      Protocol::Frontend::PasswordMessage.new(password:)
     end
 
     def continue_sasl(data) = Protocol::Frontend::SASLResponse.new(data: scram.client_final_message(data))
@@ -51,6 +61,7 @@ module PostgreSQL
     # "md5", then the hex MD5 of: the hex MD5 of the password then the user
     # name, then the salt. As libpq's pg_md5_encrypt does, on bytes.
     def md5_password(salt)
+      @channel_binding.check_password_request
       inner = md5_hex(password.b + settings.user.b)
       Protocol::Frontend::PasswordMessage.new(password: "md5#{md5_hex(inner + salt)}")
     end
@@ -62,15 +73,13 @@ module PostgreSQL
 
     def scram = @scram || raise(ProtocolError, 'SASL step before SASL authentication started')
 
-    # SCRAM-SHA-256-PLUS (channel binding) needs TLS, so it's not offered.
+    # SCRAM-SHA-256-PLUS when it can be bound to the TLS connection, else
+    # SCRAM-SHA-256.
     def start_sasl(mechanisms)
-      unless mechanisms.include?(SCRAM::MECHANISM)
-        raise ConnectionError, "connection to #{settings.address} failed: " \
-                               "none of the server's SASL authentication mechanisms are supported"
-      end
-
-      @scram = SCRAM.new(password:, crypto: @crypto)
-      Protocol::Frontend::SASLInitialResponse.new(mechanism: SCRAM::MECHANISM, data: @scram.client_first_message)
+      options = @channel_binding.scram_options(mechanisms)
+      @mechanism = options[:mechanism]
+      @scram = SCRAM.new(password:, crypto: @crypto, **options.except(:mechanism))
+      Protocol::Frontend::SASLInitialResponse.new(mechanism: @mechanism, data: @scram.client_first_message)
     end
   end
 end

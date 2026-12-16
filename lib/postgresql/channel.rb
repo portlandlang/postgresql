@@ -54,6 +54,9 @@ module PostgreSQL
       end
     end
 
+    # The server's TLS certificate, or nil without TLS.
+    def server_certificate = (@socket.peer_cert if ssl?)
+
     # Whether the socket is a TLS one.
     def ssl? = @socket.is_a?(OpenSSL::SSL::SSLSocket)
 

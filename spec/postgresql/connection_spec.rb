@@ -254,6 +254,29 @@ RSpec.describe PostgreSQL::Connection, :server do
       expect { described_class.new(**scram_options(password: 'wrong')) }
         .to raise_error(PostgreSQL::InvalidPassword, /password authentication failed/)
     end
+
+    it 'binds SCRAM to the TLS connection (SCRAM-SHA-256-PLUS) when channel_binding is require' do
+      connection = described_class.new(**scram_options(password: server.password, sslmode: 'require',
+                                                       channel_binding: 'require'))
+
+      expect(connection.query('select current_user').rows).to eq([[server.scram_user]])
+    ensure
+      connection&.close
+    end
+
+    it 'logs in without channel binding over TLS when channel_binding is disable' do
+      connection = described_class.new(**scram_options(password: server.password, sslmode: 'require',
+                                                       channel_binding: 'disable'))
+
+      expect(connection.ssl?).to be(true)
+    ensure
+      connection&.close
+    end
+
+    it 'raises a ConnectionError when channel binding is required, but the server trusts the user' do
+      expect { described_class.new(**server_options(sslmode: 'require', channel_binding: 'require')) }
+        .to raise_error(PostgreSQL::ConnectionError, /server authenticated client without channel binding/)
+    end
   end
 
   describe 'MD5 password authentication' do
