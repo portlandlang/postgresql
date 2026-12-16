@@ -3,7 +3,16 @@
 require 'uri'
 
 module PostgreSQL
-  ConnectionSettings = Data.define(:application_name, :connect_timeout, :database, :host, :password, :port, :user)
+  ConnectionSettings = Data.define(
+    :application_name,
+    :connect_timeout,
+    :database,
+    :host,
+    :password,
+    :port,
+    :sslmode,
+    :user
+  )
 
   # Where to connect, and as whom. Built from keyword options, a
   # postgresql:// URL, or both; keyword options win over the URL. Missing
@@ -19,6 +28,7 @@ module PostgreSQL
       host: nil,
       password: nil,
       port: 5432,
+      sslmode: 'prefer',
       user: nil
     }.freeze
 
@@ -30,6 +40,7 @@ module PostgreSQL
       host: 'PGHOST',
       password: 'PGPASSWORD',
       port: 'PGPORT',
+      sslmode: 'PGSSLMODE',
       user: 'PGUSER'
     }.freeze
 
@@ -38,26 +49,29 @@ module PostgreSQL
     # a socket in each, and fall back to the last.
     SOCKET_DIRECTORIES = %w[/run/postgresql /var/run/postgresql /tmp].freeze
 
-    URL_PARAMETERS = %w[application_name connect_timeout host password port].freeze
+    # libpq's sslmode values, from least to most secure.
+    SSL_MODES = %w[disable allow prefer require verify-ca verify-full].freeze
+
+    URL_PARAMETERS = %w[application_name connect_timeout host password port sslmode].freeze
     URL_SCHEMES    = %w[postgres postgresql].freeze
 
     # Options are the members: application_name, connect_timeout, database,
-    # host, password, port, user. Unknown options raise ArgumentError.
+    # host, password, port, sslmode, user. Unknown options raise
+    # ArgumentError.
     #
     # connect_timeout is the most seconds to spend connecting, startup
     # included. nil, zero or less waits indefinitely, as in libpq.
     #
+    # sslmode is one of libpq's SSL_MODES, and "prefer" by default, as in
+    # libpq.
+    #
     # As in libpq, options win over the URL, which wins over environment
     # variables (PGHOST, PGPORT, PGUSER, PGPASSWORD, PGDATABASE, PGAPPNAME,
-    # PGCONNECT_TIMEOUT). Pass an environment other than ENV to read them, and
-    # USER, from elsewhere.
+    # PGCONNECT_TIMEOUT, PGSSLMODE). Pass an environment other than ENV to read
+    # them, and USER, from elsewhere.
     def initialize(environment: ENV, url: nil, **options)
       settings = DEFAULTS.merge(environment_options(environment), url_options(url).compact, options.compact)
-      port = Integer(settings[:port])
-      user = settings[:user] || default_user(environment)
-      host = settings[:host] || default_host(port)
-      connect_timeout = time_limit(settings[:connect_timeout])
-      super(**settings, connect_timeout:, database: settings[:database] || user, host:, port:, user:)
+      super(**settings, **checked(settings, environment))
     end
 
     # Like Data's, but with the password filtered out, so it doesn't end up in
@@ -81,6 +95,20 @@ module PostgreSQL
     def unix_socket? = host.start_with?('/')
 
     private
+
+    # The settings that need converting, checking or defaulting from others.
+    def checked(settings, environment)
+      port = Integer(settings[:port])
+      user = settings[:user] || default_user(environment)
+      {
+        connect_timeout: time_limit(settings[:connect_timeout]),
+        database: settings[:database] || user,
+        host: settings[:host] || default_host(port),
+        port:,
+        sslmode: ssl_mode(settings[:sslmode]),
+        user:
+      }
+    end
 
     def default_host(port)
       SOCKET_DIRECTORIES.find { File.socket?(File.join(it, ".s.PGSQL.#{port}")) } || SOCKET_DIRECTORIES.last
@@ -116,6 +144,13 @@ module PostgreSQL
       return uri if URL_SCHEMES.include?(uri.scheme)
 
       raise ArgumentError, "expected a postgresql:// or postgres:// URL, got #{uri.scheme}://"
+    end
+
+    def ssl_mode(value)
+      mode = value.to_s
+      return mode if SSL_MODES.include?(mode)
+
+      raise ArgumentError, "invalid sslmode value: #{mode.inspect}"
     end
 
     # Whole seconds, or nil for no limit.

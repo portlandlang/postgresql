@@ -232,6 +232,33 @@ RSpec.describe PostgreSQL::ConnectionSettings do
     end
   end
 
+  describe 'sslmode' do
+    let(:environment) { { 'USER' => 'alice' } }
+
+    it 'prefers TLS by default, like libpq' do
+      expect(described_class.new(environment:).sslmode).to eq('prefer')
+    end
+
+    it 'takes a keyword option' do
+      expect(described_class.new(environment:, sslmode: 'verify-full').sslmode).to eq('verify-full')
+    end
+
+    it 'reads the sslmode URL parameter' do
+      settings = described_class.new(environment:, url: 'postgresql://db.example.com/shop?sslmode=require')
+
+      expect(settings.sslmode).to eq('require')
+    end
+
+    it 'reads PGSSLMODE' do
+      expect(described_class.new(environment: environment.merge('PGSSLMODE' => 'disable')).sslmode).to eq('disable')
+    end
+
+    it "rejects a mode libpq doesn't have, in libpq's words" do
+      expect { described_class.new(environment:, sslmode: 'always') }
+        .to raise_error(ArgumentError, 'invalid sslmode value: "always"')
+    end
+  end
+
   describe '#startup_parameters' do
     it 'lists the parameters that have values' do
       settings = described_class.new(user: 'alice', database: 'shop')
