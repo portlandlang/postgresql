@@ -386,6 +386,35 @@ RSpec.describe PostgreSQL::ConnectionSettings do
     end
   end
 
+  describe 'channel_binding' do
+    let(:environment) { { 'USER' => 'alice' } }
+
+    it 'is prefer by default, like libpq' do
+      expect(described_class.new(environment:).channel_binding).to eq('prefer')
+    end
+
+    it 'takes a keyword option' do
+      expect(described_class.new(environment:, channel_binding: 'require').channel_binding).to eq('require')
+    end
+
+    it 'reads the channel_binding URL parameter' do
+      url = 'postgresql://db.example.com/shop?channel_binding=disable'
+
+      expect(described_class.new(environment:, url:).channel_binding).to eq('disable')
+    end
+
+    it 'reads PGCHANNELBINDING' do
+      settings = described_class.new(environment: environment.merge('PGCHANNELBINDING' => 'require'))
+
+      expect(settings.channel_binding).to eq('require')
+    end
+
+    it "rejects other values, in libpq's words" do
+      expect { described_class.new(environment:, channel_binding: 'always') }
+        .to raise_error(ArgumentError, 'invalid channel_binding value: "always"')
+    end
+  end
+
   describe '#startup_parameters' do
     it 'lists the parameters that have values' do
       settings = described_class.new(user: 'alice', database: 'shop')

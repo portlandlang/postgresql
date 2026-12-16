@@ -2,9 +2,12 @@
 
 module PostgreSQL
   # The TLS settings of ConnectionSettings, checked and given libpq's
-  # defaults: sslcert, sslkey, sslmode, sslnegotiation, sslrootcert and
-  # sslsni.
+  # defaults: channel_binding, sslcert, sslkey, sslmode, sslnegotiation,
+  # sslrootcert and sslsni.
   class SSLOptions
+    # libpq's channel_binding values.
+    CHANNEL_BINDINGS = %w[disable prefer require].freeze
+
     # libpq's sslmode values, from least to most secure.
     MODES = %w[disable allow prefer require verify-ca verify-full].freeze
 
@@ -25,6 +28,7 @@ module PostgreSQL
 
     def to_h
       {
+        channel_binding:,
         sslcert: @options[:sslcert] || @environment.postgresql_file('postgresql.crt'),
         sslkey: @options[:sslkey] || @environment.postgresql_file('postgresql.key'),
         sslmode: mode,
@@ -35,6 +39,13 @@ module PostgreSQL
     end
 
     private
+
+    def channel_binding
+      binding = (@options[:channel_binding] || 'prefer').to_s
+      return binding if CHANNEL_BINDINGS.include?(binding)
+
+      raise ArgumentError, "invalid channel_binding value: #{binding.inspect}"
+    end
 
     # With the system's roots, anyone can get a certificate the server's
     # could be swapped for, so only verify-full is safe, as in libpq.

@@ -10,6 +10,7 @@ module PostgreSQL
   class ConnectionURL
     PARAMETERS = %w[
       application_name
+      channel_binding
       connect_timeout
       host
       password

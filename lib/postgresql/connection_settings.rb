@@ -3,6 +3,7 @@
 module PostgreSQL
   ConnectionSettings = Data.define(
     :application_name,
+    :channel_binding,
     :connect_timeout,
     :database,
     :host,
@@ -26,6 +27,7 @@ module PostgreSQL
   class ConnectionSettings
     DEFAULTS = {
       application_name: nil,
+      channel_binding: nil,
       connect_timeout: nil,
       database: nil,
       host: nil,
@@ -45,9 +47,14 @@ module PostgreSQL
     # a socket in each, and fall back to the last.
     SOCKET_DIRECTORIES = %w[/run/postgresql /var/run/postgresql /tmp].freeze
 
-    # Options are the members: application_name, connect_timeout, database,
-    # host, password, port, sslcert, sslkey, sslmode, sslnegotiation,
-    # sslrootcert, sslsni, user. Unknown options raise ArgumentError.
+    # Options are the members: application_name, channel_binding,
+    # connect_timeout, database, host, password, port, sslcert, sslkey,
+    # sslmode, sslnegotiation, sslrootcert, sslsni, user. Unknown options
+    # raise ArgumentError.
+    #
+    # channel_binding is libpq's: "prefer" (the default) binds SCRAM
+    # authentication to the TLS connection when it can, "require" fails when
+    # it can't, and "disable" never does.
     #
     # connect_timeout is the most seconds to spend connecting, startup
     # included. nil, zero or less waits indefinitely, as in libpq.
@@ -72,9 +79,9 @@ module PostgreSQL
     #
     # As in libpq, options win over the URL, which wins over environment
     # variables (PGHOST, PGPORT, PGUSER, PGPASSWORD, PGDATABASE, PGAPPNAME,
-    # PGCONNECT_TIMEOUT, PGSSLCERT, PGSSLKEY, PGSSLMODE, PGSSLNEGOTIATION,
-    # PGSSLROOTCERT, PGSSLSNI). Pass an environment other than ENV to read them, USER and HOME
-    # from elsewhere.
+    # PGCHANNELBINDING, PGCONNECT_TIMEOUT, PGSSLCERT, PGSSLKEY, PGSSLMODE,
+    # PGSSLNEGOTIATION, PGSSLROOTCERT, PGSSLSNI). Pass an environment other
+    # than ENV to read them, USER and HOME from elsewhere.
     def initialize(environment: ENV, url: nil, **options)
       environment = ConnectionEnvironment.new(environment)
       url_options = url ? ConnectionURL.new(url).options : {}
