@@ -231,6 +231,31 @@ RSpec.describe PostgreSQL::Connection, :server do
     end
   end
 
+  describe 'SCRAM-SHA-256 authentication' do
+    def scram_options(**) = server_options(user: server.scram_user, **)
+
+    it 'logs in with the password' do
+      connection = described_class.new(**scram_options(password: server.password))
+
+      expect(connection.query('select current_user').rows).to eq([[server.scram_user]])
+    ensure
+      connection&.close
+    end
+
+    it 'logs in with the password over a Unix socket' do
+      connection = described_class.new(**scram_options(host: server.socket_directory, password: server.password))
+
+      expect(connection.transaction_status).to eq(:idle)
+    ensure
+      connection&.close
+    end
+
+    it 'raises InvalidPassword for the wrong password' do
+      expect { described_class.new(**scram_options(password: 'wrong')) }
+        .to raise_error(PostgreSQL::InvalidPassword, /password authentication failed/)
+    end
+  end
+
   it 'connects over a Unix socket' do
     connection = described_class.new(**server_options(host: server.socket_directory))
 
