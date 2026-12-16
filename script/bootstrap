@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Installs the gem's dependencies.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+bundle install

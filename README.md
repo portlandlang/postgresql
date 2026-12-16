@@ -54,9 +54,11 @@ This repository is a fork of [schneems/postgresql](https://github.com/schneems/p
 ## Development
 
 ```sh
-bin/setup          # install dependencies
-bundle exec rake   # run the specs and RuboCop
-bin/console        # start IRB with the gem loaded
+script/setup     # set up the project after cloning it
+script/update    # bring dependencies up to date after pulling
+script/test      # run the specs and RuboCop
+script/console   # start IRB with the gem loaded
+script/cibuild   # what CI runs: set up, then test
 ```
 
 ## Contributing

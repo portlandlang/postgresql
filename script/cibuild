@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Runs in CI: sets up, then runs the specs and RuboCop.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+script/bootstrap
+script/test
