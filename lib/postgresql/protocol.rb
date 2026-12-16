@@ -13,8 +13,13 @@ end
 
 require_relative 'protocol/backend/authentication_ok'
 require_relative 'protocol/backend/backend_key_data'
+require_relative 'protocol/backend/command_complete'
+require_relative 'protocol/backend/data_row'
+require_relative 'protocol/backend/empty_query_response'
+require_relative 'protocol/backend/field_description'
 require_relative 'protocol/backend/parameter_status'
 require_relative 'protocol/backend/ready_for_query'
+require_relative 'protocol/backend/row_description'
 require_relative 'protocol/decoder'
 require_relative 'protocol/payload'
 require_relative 'protocol/reader'

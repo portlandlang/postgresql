@@ -1,0 +1,77 @@
+# frozen_string_literal: true
+
+RSpec.describe PostgreSQL::Protocol::Decoder do
+  # Every message the server sent after the startup's ReadyForQuery.
+  def query_response(session)
+    File.open(session_path(session, :backend), 'rb') do |io|
+      reader = PostgreSQL::Protocol::Reader.new(io, decoder: described_class.new)
+      messages = []
+      while (message = reader.read_message)
+        messages << message
+      end
+      messages.drop_while { !it.is_a?(PostgreSQL::Protocol::Backend::ReadyForQuery) }.drop(1)
+    end
+  end
+
+  def field(name, type_oid:, type_size:)
+    PostgreSQL::Protocol::Backend::FieldDescription.new(
+      name:,
+      table_oid: 0,
+      column_number: 0,
+      type_oid:,
+      type_size:,
+      type_modifier: -1,
+      format: :text
+    )
+  end
+
+  def row_description(*fields) = PostgreSQL::Protocol::Backend::RowDescription.new(fields:)
+  def data_row(*values)        = PostgreSQL::Protocol::Backend::DataRow.new(values:)
+  def command_complete(tag)    = PostgreSQL::Protocol::Backend::CommandComplete.new(tag:)
+  def ready                    = PostgreSQL::Protocol::Backend::ReadyForQuery.new(transaction_status: :idle)
+
+  it 'decodes a query that returns one row' do
+    expect(query_response('simple_query')).to eq(
+      [
+        row_description(field('one', type_oid: 23, type_size: 4)),
+        data_row('1'),
+        command_complete('SELECT 1'),
+        ready
+      ]
+    )
+  end
+
+  it 'decodes several rows, with NULL as nil' do
+    expect(query_response('rows')).to eq(
+      [
+        row_description(field('number', type_oid: 23, type_size: 4), field('name', type_oid: 25, type_size: -1)),
+        data_row('1', 'one'),
+        data_row('2', nil),
+        command_complete('SELECT 2'),
+        ready
+      ]
+    )
+  end
+
+  it 'decodes a command that returns no rows' do
+    expect(query_response('command')).to eq([command_complete('CREATE TABLE'), ready])
+  end
+
+  it 'decodes each statement of a multi-statement query' do
+    expect(query_response('multiple_statements')).to eq(
+      [
+        row_description(field('?column?', type_oid: 23, type_size: 4)),
+        data_row('1'),
+        command_complete('SELECT 1'),
+        row_description(field('?column?', type_oid: 23, type_size: 4)),
+        data_row('2'),
+        command_complete('SELECT 1'),
+        ready
+      ]
+    )
+  end
+
+  it 'decodes an empty query' do
+    expect(query_response('empty_query')).to eq([PostgreSQL::Protocol::Backend::EmptyQueryResponse.new, ready])
+  end
+end
