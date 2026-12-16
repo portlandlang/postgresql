@@ -89,6 +89,10 @@ module PostgreSQL
     # The server process serving this connection.
     def process_id = @backend_key_data&.process_id
 
+    # The protocol version in use, "3.0" or "3.2". See
+    # ConnectionSettings's max_protocol_version.
+    attr_reader :protocol_version
+
     # Runs sql and returns a Result. Raises ServerError if the server reports
     # an error, after which the connection is still usable.
     #
@@ -123,6 +127,7 @@ module PostgreSQL
       connector = Connector.new(settings).connect
       @channel = connector.channel
       @backend_key_data = connector.backend_key_data
+      @protocol_version = connector.protocol_version
       @session = Session.new(@channel, transaction_status: connector.transaction_status)
     end
   end
