@@ -12,6 +12,9 @@ module PostgreSQL
     # Sent where the protocol version goes, to ask for TLS instead.
     SSL_REQUEST_CODE = (1234 << 16) | 5679
 
+    # Sent where the protocol version goes, to cancel a query instead.
+    CANCEL_REQUEST_CODE = (1234 << 16) | 5678
+
     # Format codes, for parameter values and result columns.
     FORMAT_CODES = { text: 0, binary: 1 }.freeze
 
@@ -49,6 +52,7 @@ require_relative 'protocol/payload'
 require_relative 'protocol/reader'
 require_relative 'protocol/writer'
 require_relative 'protocol/frontend/bind'
+require_relative 'protocol/frontend/cancel_request'
 require_relative 'protocol/frontend/close'
 require_relative 'protocol/frontend/describe'
 require_relative 'protocol/frontend/execute'
