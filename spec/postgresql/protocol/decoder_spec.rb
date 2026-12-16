@@ -95,4 +95,17 @@ RSpec.describe PostgreSQL::Protocol::Decoder do
   it 'decodes an empty query' do
     expect(query_response('empty_query')).to eq([PostgreSQL::Protocol::Backend::EmptyQueryResponse.new, ready])
   end
+
+  it 'decodes a request for a cleartext password, then the server accepting it' do
+    File.open(session_path('cleartext_password', :backend), 'rb') do |io|
+      reader = PostgreSQL::Protocol::Reader.new(io, decoder: described_class.new)
+
+      expect([reader.read_message, reader.read_message]).to eq(
+        [
+          PostgreSQL::Protocol::Backend::AuthenticationCleartextPassword.new,
+          PostgreSQL::Protocol::Backend::AuthenticationOk.new
+        ]
+      )
+    end
+  end
 end
