@@ -19,12 +19,7 @@ module PostgreSQL
       @parameters = {}
       @notice_handler = method(:print_notice)
       @decoder = Protocol::Decoder.new
-      @socket = SocketOpener.new(settings).open
-      @reader = Protocol::Reader.new(@socket, decoder: @decoder)
-      start
-    rescue StandardError
-      @socket&.close
-      raise
+      connect
     end
 
     def close
@@ -71,6 +66,20 @@ module PostgreSQL
 
     private
 
+    # Opens the socket and finishes startup, within settings.connect_timeout.
+    def connect
+      deadline = Deadline.new(settings.connect_timeout)
+      @socket = SocketOpener.new(settings).open(timeout: deadline.remaining)
+      @reader = Protocol::Reader.new(@socket, decoder: @decoder)
+      start(deadline)
+    rescue IO::TimeoutError
+      @socket&.close
+      raise ConnectionError, "connection to #{settings.address} failed: timeout expired"
+    rescue StandardError
+      @socket&.close
+      raise
+    end
+
     def query_message(message, response)
       case message
       when Protocol::Backend::CommandComplete    then response.complete(message.tag)
@@ -95,9 +104,7 @@ module PostgreSQL
       @decoder.encoding = Encodings.new.ruby_encoding(message.value) if message.name == 'client_encoding'
     end
 
-    def print_notice(notice)
-      warn notice
-    end
+    def print_notice(notice) = warn(notice)
 
     # The next message, after handling any that can arrive at any time:
     # ParameterStatus updates parameters (and the encoding), and notices go to
@@ -115,11 +122,16 @@ module PostgreSQL
       end
     end
 
-    def start
+    # Startup must finish by the deadline. The socket's timeout is reset to
+    # what's left before each message, then cleared.
+    def start(deadline)
+      @socket.timeout = deadline.remaining
       write(Protocol::Frontend::StartupMessage.new(parameters: settings.startup_parameters))
       until (message = read_message).is_a?(Protocol::Backend::ReadyForQuery)
         startup_message(message)
+        @socket.timeout = deadline.remaining
       end
+      @socket.timeout = nil
       @transaction_status = message.transaction_status
     end
 
