@@ -17,11 +17,23 @@ module PostgreSQL
       @settings = settings
     end
 
-    # Whether to send an SSLRequest before startup.
-    def attempt? = !settings.unix_socket? && %w[disable allow].none?(settings.sslmode)
+    # Whether to try TLS on each attempt to connect, in order, as in libpq.
+    # With allow, TLS is tried if the server rejects a connection without it;
+    # with prefer, the other way round.
+    def attempts
+      return [false] if settings.unix_socket?
+
+      case settings.sslmode
+      when 'disable' then [false]
+      when 'allow'   then [false, true]
+      when 'prefer'  then [true, false]
+      else [true]
+      end
+    end
 
     # Returns the socket to carry on with: a TLS socket over socket, or
     # socket itself if the server won't do TLS and sslmode allows that.
+    # Raises SSLError if TLS can't be started as the settings say.
     def negotiate(socket)
       socket.write(Protocol::Frontend::SSLRequest.new.encode)
       case response(socket)
@@ -50,7 +62,7 @@ module PostgreSQL
       verify_host_name(tls.peer_cert) if settings.sslmode == 'verify-full'
       tls
     rescue OpenSSL::SSL::SSLError => error
-      raise failure("SSL error: #{error.message}")
+      raise ssl_failure("SSL error: #{error.message}")
     end
 
     def ip_address?(host)
@@ -62,6 +74,8 @@ module PostgreSQL
 
     # SNI carries host names only, so as in libpq, not IP addresses.
     def server_name_indication? = settings.sslsni == '1' && !ip_address?(settings.host)
+
+    def ssl_failure(reason) = SSLError.new("connection to #{settings.address} failed: #{reason}")
 
     # Closing it closes socket too.
     def tls_socket(socket)
@@ -76,8 +90,8 @@ module PostgreSQL
 
       names = certificate_names(certificate)
       others = names.size > 1 ? " (and #{names.size - 1} other name#{'s' if names.size > 2})" : ''
-      raise failure("server certificate for #{names.first.inspect}#{others} " \
-                    "does not match host name #{settings.host.inspect}")
+      raise ssl_failure("server certificate for #{names.first.inspect}#{others} " \
+                        "does not match host name #{settings.host.inspect}")
     end
 
     # One byte. IO#read reads no more than that from the socket, so the TLS
@@ -90,7 +104,7 @@ module PostgreSQL
     def unencrypted(socket)
       return socket unless REQUIRED_MODES.include?(settings.sslmode)
 
-      raise failure('server does not support SSL, but SSL was required')
+      raise ssl_failure('server does not support SSL, but SSL was required')
     end
   end
 end

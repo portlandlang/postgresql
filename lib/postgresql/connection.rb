@@ -55,11 +55,23 @@ module PostgreSQL
 
     private
 
-    # Opens the socket, starts TLS if the settings call for it, and finishes
-    # startup, all within settings.connect_timeout.
+    # Connects as the settings say, all within settings.connect_timeout. As
+    # in libpq, sslmode allow or prefer tries once more, with TLS the other
+    # way round, if the server rejects the connection or TLS fails. The last
+    # attempt's error is the one raised.
     def connect
       deadline = Deadline.new(settings.connect_timeout)
-      socket = open_socket(deadline)
+      tls_attempts = TLSNegotiator.new(settings).attempts
+      tls_attempts.each_with_index do |tls, index|
+        return attempt(deadline, tls:)
+      rescue ServerError, SSLError
+        raise if index == tls_attempts.size - 1
+      end
+    end
+
+    # Opens the socket, starts TLS if tls, and finishes startup.
+    def attempt(deadline, tls:)
+      socket = open_socket(deadline, tls:)
       @channel = Channel.new(socket)
       start(deadline)
     rescue IO::TimeoutError
@@ -70,11 +82,14 @@ module PostgreSQL
       raise
     end
 
-    # The socket to talk over, encrypted if the settings call for it. Closed
-    # if TLS can't be started.
-    def open_socket(deadline)
+    # The socket to talk over, encrypted if tls. Closed if TLS can't be
+    # started.
+    def open_socket(deadline, tls:)
       socket = SocketOpener.new(settings).open(timeout: deadline.remaining)
-      secure(socket, deadline)
+      return socket unless tls
+
+      socket.timeout = deadline.remaining
+      TLSNegotiator.new(settings).negotiate(socket)
     rescue StandardError
       socket&.close
       raise
@@ -97,14 +112,6 @@ module PostgreSQL
       return text if encoding == Encoding::BINARY
 
       text.encode(encoding)
-    end
-
-    def secure(socket, deadline)
-      negotiator = TLSNegotiator.new(settings)
-      return socket unless negotiator.attempt?
-
-      socket.timeout = deadline.remaining
-      negotiator.negotiate(socket)
     end
 
     # Startup must finish by the deadline. The socket's timeout is reset to

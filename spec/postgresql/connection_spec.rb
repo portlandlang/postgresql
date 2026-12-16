@@ -370,6 +370,7 @@ RSpec.describe PostgreSQL::Connection, :server do
         server_options(user: server.cert_user,
                        sslcert: server.certificates.client_certificate_path,
                        sslkey: server.certificates.client_key_path,
+                       sslmode: 'require',
                        **)
       end
 
@@ -401,6 +402,57 @@ RSpec.describe PostgreSQL::Connection, :server do
 
         expect { described_class.new(**cert_options(sslkey: open_key)) }
           .to raise_error(PostgreSQL::ConnectionError, /private key file "#{open_key}" has group or world access/)
+      end
+    end
+
+    describe 'trying again, like libpq' do
+      def connect(**) = described_class.new(**server_options(**))
+
+      it 'tries TLS when the server rejects a connection without it and sslmode is allow' do
+        connection = connect(user: server.tls_user, sslmode: 'allow')
+
+        expect(connection.ssl?).to be(true)
+      ensure
+        connection&.close
+      end
+
+      it 'tries without TLS first when sslmode is allow' do
+        connection = connect(sslmode: 'allow')
+
+        expect(connection.ssl?).to be(false)
+      ensure
+        connection&.close
+      end
+
+      it 'tries without TLS when the server rejects a connection with it and sslmode is prefer' do
+        connection = connect(user: server.plaintext_user, sslmode: 'prefer')
+
+        expect(connection.ssl?).to be(false)
+      ensure
+        connection&.close
+      end
+
+      it 'tries without TLS when the certificate fails its check and sslmode is prefer' do
+        connection = connect(sslmode: 'prefer', sslrootcert: server.certificates.unrelated_authority_path)
+
+        expect(connection.ssl?).to be(false)
+      ensure
+        connection&.close
+      end
+
+      it "doesn't try without TLS when it is required" do
+        expect { connect(user: server.plaintext_user, sslmode: 'require') }
+          .to raise_error(PostgreSQL::ServerError, /pg_hba\.conf rejects connection/)
+      end
+
+      it "doesn't try TLS when sslmode is disable" do
+        expect { connect(user: server.tls_user, sslmode: 'disable') }
+          .to raise_error(PostgreSQL::ServerError, /pg_hba\.conf rejects connection/)
+      end
+
+      it 'raises SSLError when TLS fails' do
+        expect { connect(sslmode: 'verify-ca', sslrootcert: server.certificates.unrelated_authority_path) }
+          .to raise_error(PostgreSQL::SSLError, /certificate verify failed/)
       end
     end
 

@@ -60,7 +60,7 @@ module PostgreSQL
                     'if owned by root')
     end
 
-    def failure(reason) = ConnectionError.new("connection to #{settings.address} failed: #{reason}")
+    def failure(reason) = SSLError.new("connection to #{settings.address} failed: #{reason}")
 
     # libpq's words, when there's no file to verify with.
     def missing_root_certificate
