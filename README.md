@@ -63,7 +63,10 @@ script/record-sessions         # re-record the protocol fixtures in spec/fixture
 script/generate-server-errors  # regenerate the error classes from PostgreSQL's errcodes.txt
 script/console                 # start IRB with the gem loaded
 script/cibuild                 # what CI runs: set up, then test
+script/benchmark               # compare with pg on a throwaway server
 ```
+
+The benchmarks have their own bundle, in `benchmark/`, so `pg` isn't one of the gem's development dependencies.
 
 ## Contributing
 

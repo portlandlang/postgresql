@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Compares this gem with pg on a throwaway PostgreSQL server. The benchmarks
+# have their own bundle, in benchmark/, so pg stays out of the gem's.
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+export BUNDLE_GEMFILE=benchmark/Gemfile
+bundle check > /dev/null || bundle install
+bundle exec ruby benchmark/compare.rb
