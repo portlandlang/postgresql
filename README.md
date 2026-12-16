@@ -34,7 +34,7 @@ Then install it with Bundler, from your terminal:
 
 ```sh
 # shell
-bundle install`
+bundle install
 ```
 
 ## Usage
