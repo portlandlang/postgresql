@@ -7,6 +7,8 @@ module PostgreSQL
     :connect_timeout,
     :database,
     :host,
+    :max_protocol_version,
+    :min_protocol_version,
     :password,
     :port,
     :sslcert,
@@ -31,6 +33,8 @@ module PostgreSQL
       connect_timeout: nil,
       database: nil,
       host: nil,
+      max_protocol_version: nil,
+      min_protocol_version: nil,
       password: nil,
       port: 5432,
       sslcert: nil,
@@ -48,9 +52,10 @@ module PostgreSQL
     SOCKET_DIRECTORIES = %w[/run/postgresql /var/run/postgresql /tmp].freeze
 
     # Options are the members: application_name, channel_binding,
-    # connect_timeout, database, host, password, port, sslcert, sslkey,
-    # sslmode, sslnegotiation, sslrootcert, sslsni, user. Unknown options
-    # raise ArgumentError.
+    # connect_timeout, database, host, max_protocol_version,
+    # min_protocol_version, password, port, sslcert, sslkey, sslmode,
+    # sslnegotiation, sslrootcert, sslsni, user. Unknown options raise
+    # ArgumentError.
     #
     # channel_binding is libpq's: "prefer" (the default) binds SCRAM
     # authentication to the TLS connection when it can, "require" fails when
@@ -58,6 +63,12 @@ module PostgreSQL
     #
     # connect_timeout is the most seconds to spend connecting, startup
     # included. nil, zero or less waits indefinitely, as in libpq.
+    #
+    # min_protocol_version and max_protocol_version are "3.0", "3.2" or
+    # "latest", as in libpq. The maximum is what's asked for: 3.0 by
+    # default, for servers and poolers that don't know newer versions, or
+    # the latest if the minimum is newer. The connection fails if the server
+    # only supports a version below the minimum.
     #
     # sslcert and sslkey are the files of a client certificate and its key,
     # sent if the certificate file exists. By default they're
@@ -79,14 +90,15 @@ module PostgreSQL
     #
     # As in libpq, options win over the URL, which wins over environment
     # variables (PGHOST, PGPORT, PGUSER, PGPASSWORD, PGDATABASE, PGAPPNAME,
-    # PGCHANNELBINDING, PGCONNECT_TIMEOUT, PGSSLCERT, PGSSLKEY, PGSSLMODE,
+    # PGCHANNELBINDING, PGCONNECT_TIMEOUT, PGMAXPROTOCOLVERSION,
+    # PGMINPROTOCOLVERSION, PGSSLCERT, PGSSLKEY, PGSSLMODE,
     # PGSSLNEGOTIATION, PGSSLROOTCERT, PGSSLSNI). Pass an environment other
     # than ENV to read them, USER and HOME from elsewhere.
     def initialize(environment: ENV, url: nil, **options)
       environment = ConnectionEnvironment.new(environment)
       url_options = url ? ConnectionURL.new(url).options : {}
       settings = DEFAULTS.merge(environment.options, url_options, options.compact)
-      super(**settings, **checked(settings, environment))
+      super(**settings, **checked(settings, environment), **ProtocolVersions.new(settings).to_h)
     end
 
     # Like Data's, but with the password filtered out, so it doesn't end up in
@@ -103,6 +115,12 @@ module PostgreSQL
 
     # The Unix socket's path, or nil for a TCP host.
     def socket_path = (File.join(host, ".s.PGSQL.#{port}") if unix_socket?)
+
+    # The protocol version to ask for, encoded as in StartupMessage.
+    def protocol_version = ProtocolVersions::CODES.fetch(max_protocol_version)
+
+    # The oldest protocol version to accept, encoded as in StartupMessage.
+    def minimum_protocol_version = ProtocolVersions::CODES.fetch(min_protocol_version)
 
     # The StartupMessage parameters for these settings.
     def startup_parameters = { user:, database:, application_name: }.compact

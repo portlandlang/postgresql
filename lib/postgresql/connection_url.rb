@@ -13,6 +13,8 @@ module PostgreSQL
       channel_binding
       connect_timeout
       host
+      max_protocol_version
+      min_protocol_version
       password
       port
       sslcert

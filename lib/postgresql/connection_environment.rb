@@ -12,6 +12,8 @@ module PostgreSQL
       connect_timeout: 'PGCONNECT_TIMEOUT',
       database: 'PGDATABASE',
       host: 'PGHOST',
+      max_protocol_version: 'PGMAXPROTOCOLVERSION',
+      min_protocol_version: 'PGMINPROTOCOLVERSION',
       password: 'PGPASSWORD',
       port: 'PGPORT',
       sslcert: 'PGSSLCERT',
