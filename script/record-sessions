@@ -30,6 +30,18 @@ SESSIONS = {
   'ssl_request' => 'select 1'
 }.freeze
 
+# Session name => a psql script, fed to psql on stdin, for sessions that need
+# psql's meta-commands. These use the extended query protocol: \bind runs a
+# query with parameters through the unnamed statement; \parse, \bind_named
+# and \close_prepared work with a named one.
+SCRIPTS = {
+  'bind' => "select $1::integer + 1 as next \\bind 41 \\g\n",
+  'bind_error' => "select 1 / $1::integer \\bind 0 \\g\n",
+  'prepared' => "select $1::text as greeting \\parse greet\n" \
+                "\\bind_named greet hello \\g\n" \
+                "\\close_prepared greet\n"
+}.freeze
+
 # psql's sslmode for each session. Sessions not listed don't use TLS, so their
 # bytes can be read.
 SSL_MODES = {
@@ -83,15 +95,21 @@ def login(name:, server:)
   end
 end
 
+def psql_connection(name:, port:, server:, user:)
+  ssl_mode = SSL_MODES.fetch(name, 'disable')
+  "host=127.0.0.1 port=#{port} user=#{user} dbname=#{server.database} sslmode=#{ssl_mode} gssencmode=disable"
+end
+
 def run_psql(name:, port:, server:)
   login = login(name:, server:)
-  ssl_mode = SSL_MODES.fetch(name, 'disable')
-  connection = "host=127.0.0.1 port=#{port} user=#{login[:user]} dbname=#{server.database} " \
-               "sslmode=#{ssl_mode} gssencmode=disable"
   environment = { 'PGPASSWORD' => login[:password] }
-  command = ['psql', '--no-psqlrc', '--quiet', connection, '--command', SESSIONS.fetch(name)]
+  command = ['psql', '--no-psqlrc', '--quiet', psql_connection(name:, port:, server:, user: login[:user])]
   # psql exits non-zero when the server reports an error, which some sessions record on purpose.
-  system(environment, *command, out: File::NULL, err: File::NULL)
+  if SCRIPTS.key?(name)
+    IO.popen(environment, [*command, '--file=-'], 'w', out: File::NULL, err: File::NULL) { it.write(SCRIPTS[name]) }
+  else
+    system(environment, *command, '--command', SESSIONS.fetch(name), out: File::NULL, err: File::NULL)
+  end
 end
 
 def record(name:, server:)
@@ -107,8 +125,9 @@ def record(name:, server:)
   puts "Recorded #{name}"
 end
 
-names = ARGV.empty? ? SESSIONS.keys : ARGV
-unknown = names - SESSIONS.keys
+all_names = SESSIONS.keys + SCRIPTS.keys
+names = ARGV.empty? ? all_names : ARGV
+unknown = names - all_names
 abort("Unknown sessions: #{unknown.join(', ')}") if unknown.any?
 
 server = ThrowawayServer.new.start
