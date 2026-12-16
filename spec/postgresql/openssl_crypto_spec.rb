@@ -20,6 +20,10 @@ RSpec.describe PostgreSQL::OpenSSLCrypto do
     expect(hex(key)).to eq('55ac046e56e3089fec1691c22544b605f94185216dde0465e68b9d57c20dacbc')
   end
 
+  it 'hashes with MD5 (RFC 1321, "abc")' do
+    expect(hex(crypto.md5('abc'))).to eq('900150983cd24fb0d6963f7d28e17f72')
+  end
+
   it 'returns binary strings' do
     expect(crypto.sha256('abc').encoding).to eq(Encoding::BINARY)
   end

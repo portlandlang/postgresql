@@ -23,7 +23,7 @@ module PostgreSQL
   @crypto = OpenSSLCrypto.new
 
   class << self
-    # Where password authentication gets SHA-256, HMAC and PBKDF2 from: an
+    # Where password authentication gets SHA-256, HMAC, PBKDF2 and MD5 from: an
     # OpenSSLCrypto by default, or anything with the same methods.
     attr_accessor :crypto
   end

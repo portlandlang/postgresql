@@ -13,6 +13,7 @@ end
 
 require_relative 'protocol/backend/authentication'
 require_relative 'protocol/backend/authentication_cleartext_password'
+require_relative 'protocol/backend/authentication_md5_password'
 require_relative 'protocol/backend/authentication_ok'
 require_relative 'protocol/backend/authentication_sasl'
 require_relative 'protocol/backend/authentication_sasl_continue'

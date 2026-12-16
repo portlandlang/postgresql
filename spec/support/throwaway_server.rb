@@ -27,6 +27,7 @@ class ThrowawayServer
   def host     = HOST
   def user     = USER
 
+  def md5_user      = password_roles.md5_user
   def password      = password_roles.password
   def password_user = password_roles.password_user
   def scram_user    = password_roles.scram_user

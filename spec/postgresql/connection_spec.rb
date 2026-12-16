@@ -256,6 +256,23 @@ RSpec.describe PostgreSQL::Connection, :server do
     end
   end
 
+  describe 'MD5 password authentication' do
+    def md5_options(**) = server_options(user: server.md5_user, **)
+
+    it 'logs in with the password' do
+      connection = described_class.new(**md5_options(password: server.password))
+
+      expect(connection.query('select current_user').rows).to eq([[server.md5_user]])
+    ensure
+      connection&.close
+    end
+
+    it 'raises InvalidPassword for the wrong password' do
+      expect { described_class.new(**md5_options(password: 'wrong')) }
+        .to raise_error(PostgreSQL::InvalidPassword, /password authentication failed/)
+    end
+  end
+
   it 'connects over a Unix socket' do
     connection = described_class.new(**server_options(host: server.socket_directory))
 

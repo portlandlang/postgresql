@@ -17,6 +17,7 @@ module PostgreSQL
     def response_to(request)
       case request
       when Protocol::Backend::AuthenticationCleartextPassword then Protocol::Frontend::PasswordMessage.new(password:)
+      when Protocol::Backend::AuthenticationMD5Password       then md5_password(request.salt)
       when Protocol::Backend::AuthenticationOk                then accepted
       when Protocol::Backend::AuthenticationSASL              then start_sasl(request.mechanisms)
       when Protocol::Backend::AuthenticationSASLContinue      then continue_sasl(request.data)
@@ -43,6 +44,15 @@ module PostgreSQL
       scram.verify(data)
       @scram_verified = true
       nil
+    end
+
+    def md5_hex(bytes) = @crypto.md5(bytes).unpack1('H*')
+
+    # "md5", then the hex MD5 of: the hex MD5 of the password then the user
+    # name, then the salt. As libpq's pg_md5_encrypt does, on bytes.
+    def md5_password(salt)
+      inner = md5_hex(password.b + settings.user.b)
+      Protocol::Frontend::PasswordMessage.new(password: "md5#{md5_hex(inner + salt)}")
     end
 
     # libpq's wording: "fe_sendauth: no password supplied".

@@ -114,6 +114,20 @@ RSpec.describe PostgreSQL::Protocol::Decoder do
     end
   end
 
+  it 'decodes a request for an MD5 password, with its salt, then the server accepting it' do
+    File.open(session_path('md5_password', :backend), 'rb') do |io|
+      reader = PostgreSQL::Protocol::Reader.new(io, decoder: described_class.new)
+
+      expect([reader.read_message, reader.read_message]).to match(
+        [
+          an_object_having_attributes(class: PostgreSQL::Protocol::Backend::AuthenticationMD5Password,
+                                      salt: "\x95JCv".b),
+          PostgreSQL::Protocol::Backend::AuthenticationOk.new
+        ]
+      )
+    end
+  end
+
   it 'decodes a request for a cleartext password, then the server accepting it' do
     File.open(session_path('cleartext_password', :backend), 'rb') do |io|
       reader = PostgreSQL::Protocol::Reader.new(io, decoder: described_class.new)

@@ -47,6 +47,15 @@ RSpec.describe ThrowawayServer do
     expect(system({ 'PGPASSWORD' => server.password }, *command, out: File::NULL, err: File::NULL)).to be(true)
   end
 
+  it 'has an md5_user that logs in with MD5' do
+    server.start
+    connection = "host=#{server.host} port=#{server.port} user=#{server.md5_user} dbname=#{server.database} " \
+                 'require_auth=md5'
+    command = ['psql', '--no-psqlrc', connection, '--command', 'select 1']
+
+    expect(system({ 'PGPASSWORD' => server.password }, *command, out: File::NULL, err: File::NULL)).to be(true)
+  end
+
   it 'removes its directory once stopped' do
     server.start
     directory = server.directory
