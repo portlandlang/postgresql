@@ -9,6 +9,7 @@ module PostgreSQL
     :password,
     :port,
     :sslmode,
+    :sslrootcert,
     :user
   )
 
@@ -26,7 +27,8 @@ module PostgreSQL
       host: nil,
       password: nil,
       port: 5432,
-      sslmode: 'prefer',
+      sslmode: nil,
+      sslrootcert: nil,
       user: nil
     }.freeze
 
@@ -39,6 +41,7 @@ module PostgreSQL
       password: 'PGPASSWORD',
       port: 'PGPORT',
       sslmode: 'PGSSLMODE',
+      sslrootcert: 'PGSSLROOTCERT',
       user: 'PGUSER'
     }.freeze
 
@@ -50,8 +53,11 @@ module PostgreSQL
     # libpq's sslmode values, from least to most secure.
     SSL_MODES = %w[disable allow prefer require verify-ca verify-full].freeze
 
+    # The sslrootcert that means the system's trusted roots.
+    SYSTEM_ROOTS = 'system'
+
     # Options are the members: application_name, connect_timeout, database,
-    # host, password, port, sslmode, user. Unknown options raise
+    # host, password, port, sslmode, sslrootcert, user. Unknown options raise
     # ArgumentError.
     #
     # connect_timeout is the most seconds to spend connecting, startup
@@ -60,10 +66,14 @@ module PostgreSQL
     # sslmode is one of libpq's SSL_MODES, and "prefer" by default, as in
     # libpq.
     #
+    # sslrootcert is a file of certificate authorities to check the server's
+    # certificate with, ~/.postgresql/root.crt by default; or "system", for
+    # the system's trusted roots, which makes sslmode verify-full by default.
+    #
     # As in libpq, options win over the URL, which wins over environment
     # variables (PGHOST, PGPORT, PGUSER, PGPASSWORD, PGDATABASE, PGAPPNAME,
-    # PGCONNECT_TIMEOUT, PGSSLMODE). Pass an environment other than ENV to read
-    # them, and USER, from elsewhere.
+    # PGCONNECT_TIMEOUT, PGSSLMODE, PGSSLROOTCERT). Pass an environment other
+    # than ENV to read them, USER and HOME from elsewhere.
     def initialize(environment: ENV, url: nil, **options)
       url_options = url ? ConnectionURL.new(url).options : {}
       settings = DEFAULTS.merge(environment_options(environment), url_options, options.compact)
@@ -101,9 +111,23 @@ module PostgreSQL
         database: settings[:database] || user,
         host: settings[:host] || default_host(port),
         port:,
-        sslmode: ssl_mode(settings[:sslmode]),
-        user:
+        user:,
+        **checked_ssl(settings, environment)
       }
+    end
+
+    def checked_ssl(settings, environment)
+      {
+        sslmode: ssl_mode(settings[:sslmode], sslrootcert: settings[:sslrootcert]),
+        sslrootcert: settings[:sslrootcert] || postgresql_file(environment, 'root.crt')
+      }
+    end
+
+    # A file in ~/.postgresql, where libpq looks for TLS files by default.
+    # HOME comes first, as in libpq.
+    def postgresql_file(environment, name)
+      home = environment.fetch('HOME') { Dir.home }
+      File.join(home, '.postgresql', name)
     end
 
     def default_host(port)
@@ -121,11 +145,15 @@ module PostgreSQL
       options.reject { |_name, value| value.nil? || value.empty? }
     end
 
-    def ssl_mode(value)
-      mode = value.to_s
-      return mode if SSL_MODES.include?(mode)
+    # With the system's roots, anyone can get a certificate the server's
+    # could be swapped for, so only verify-full is safe, as in libpq.
+    def ssl_mode(value, sslrootcert:)
+      system_roots = sslrootcert == SYSTEM_ROOTS
+      mode = (value || (system_roots ? 'verify-full' : 'prefer')).to_s
+      raise ArgumentError, "invalid sslmode value: #{mode.inspect}" unless SSL_MODES.include?(mode)
+      return mode unless system_roots && mode != 'verify-full'
 
-      raise ArgumentError, "invalid sslmode value: #{mode.inspect}"
+      raise ArgumentError, "weak sslmode #{mode.inspect} may not be used with sslrootcert=system (use \"verify-full\")"
     end
 
     # Whole seconds, or nil for no limit.

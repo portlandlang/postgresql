@@ -8,7 +8,7 @@ module PostgreSQL
   # its query parameters. Percent-encoded parts are decoded, so a host can be
   # a Unix socket directory (%2Ftmp).
   class ConnectionURL
-    PARAMETERS = %w[application_name connect_timeout host password port sslmode].freeze
+    PARAMETERS = %w[application_name connect_timeout host password port sslmode sslrootcert].freeze
     SCHEMES    = %w[postgres postgresql].freeze
 
     def initialize(url)

@@ -259,6 +259,40 @@ RSpec.describe PostgreSQL::ConnectionSettings do
     end
   end
 
+  describe 'sslrootcert' do
+    let(:environment) { { 'HOME' => '/home/alice', 'USER' => 'alice' } }
+
+    it "is ~/.postgresql/root.crt by default, like libpq's" do
+      expect(described_class.new(environment:).sslrootcert).to eq('/home/alice/.postgresql/root.crt')
+    end
+
+    it 'takes a keyword option' do
+      expect(described_class.new(environment:, sslrootcert: '/etc/ca.crt').sslrootcert).to eq('/etc/ca.crt')
+    end
+
+    it 'reads the sslrootcert URL parameter' do
+      settings = described_class.new(environment:, url: 'postgresql://db.example.com/shop?sslrootcert=/etc/ca.crt')
+
+      expect(settings.sslrootcert).to eq('/etc/ca.crt')
+    end
+
+    it 'reads PGSSLROOTCERT' do
+      settings = described_class.new(environment: environment.merge('PGSSLROOTCERT' => '/etc/ca.crt'))
+
+      expect(settings.sslrootcert).to eq('/etc/ca.crt')
+    end
+
+    it 'makes verify-full the default sslmode when it is "system", like libpq' do
+      expect(described_class.new(environment:, sslrootcert: 'system').sslmode).to eq('verify-full')
+    end
+
+    it 'rejects a weaker sslmode with "system", in libpq\'s words' do
+      expect { described_class.new(environment:, sslrootcert: 'system', sslmode: 'require') }
+        .to raise_error(ArgumentError, 'weak sslmode "require" may not be used with sslrootcert=system ' \
+                                       '(use "verify-full")')
+    end
+  end
+
   describe '#startup_parameters' do
     it 'lists the parameters that have values' do
       settings = described_class.new(user: 'alice', database: 'shop')
