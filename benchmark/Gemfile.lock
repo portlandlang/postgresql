@@ -2,12 +2,14 @@ PATH
   remote: ..
   specs:
     postgresql (3.0.0)
+      bigdecimal (~> 4.1, >= 4.1.4)
       net-imap (~> 0.6, >= 0.6.9)
 
 GEM
   remote: https://rubygems.org/
   specs:
     benchmark-ips (2.15.1)
+    bigdecimal (4.1.4)
     date (3.7.0)
     net-imap (0.6.9)
       date
@@ -39,6 +41,7 @@ DEPENDENCIES
 
 CHECKSUMS
   benchmark-ips (2.15.1) sha256=07a1a9f3c6105ecaf68c174fc3fbcddd71a0e9ada6236ae03093a0dcfd812d59
+  bigdecimal (4.1.4) sha256=786b23cdc1f7d300c68400d618781cf8c812a5eceb657e7792774569a8cae593
   bundler (4.1.2) sha256=00d5414102213caaae7b4ab058d4b921a27351ac3b87acdb261817f6dccbb667
   date (3.7.0) sha256=8676f1f164308c4c8f93d7123559f3b7ac05663e91d19787b1b511d7fa78cbd0
   net-imap (0.6.9) sha256=1972c1ea679fd01b6fe340163ddfb5706ea75f57e3c7f207b94d6c3cf00950bc

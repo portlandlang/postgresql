@@ -2,6 +2,7 @@ PATH
   remote: .
   specs:
     postgresql (3.0.0)
+      bigdecimal (~> 4.1, >= 4.1.4)
       net-imap (~> 0.6, >= 0.6.9)
 
 GEM
@@ -12,6 +13,7 @@ GEM
       console (~> 1.29)
       fiber-annotation
       io-event (~> 1.21)
+    bigdecimal (4.1.4)
     console (1.38.0)
       fiber-annotation
       fiber-local (~> 1.1)
@@ -123,6 +125,7 @@ DEPENDENCIES
 CHECKSUMS
   ast (2.4.3) sha256=954615157c1d6a382bc27d690d973195e79db7f55e9765ac7c481c60bdb4d383
   async (2.46.0) sha256=34f984733dbf63a997376346451ec995e858cacc3105e86ccfeaf8877b4f490b
+  bigdecimal (4.1.4) sha256=786b23cdc1f7d300c68400d618781cf8c812a5eceb657e7792774569a8cae593
   bundler (4.1.2) sha256=00d5414102213caaae7b4ab058d4b921a27351ac3b87acdb261817f6dccbb667
   console (1.38.0) sha256=35b82f59130e95e9be6b832d9e539c8b3988fc192e4a8e9a86ab4922f44ad5de
   date (3.7.0) sha256=8676f1f164308c4c8f93d7123559f3b7ac05663e91d19787b1b511d7fa78cbd0
