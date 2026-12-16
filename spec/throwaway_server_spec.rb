@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require 'open3'
 require 'socket'
 
 RSpec.describe ThrowawayServer do
@@ -54,6 +55,16 @@ RSpec.describe ThrowawayServer do
     command = ['psql', '--no-psqlrc', connection, '--command', 'select 1']
 
     expect(system({ 'PGPASSWORD' => server.password }, *command, out: File::NULL, err: File::NULL)).to be(true)
+  end
+
+  it 'serves TLS with a certificate its certificate authority signed' do
+    server.start
+    connection = "host=#{server.host} port=#{server.port} user=#{server.user} dbname=#{server.database} " \
+                 "sslmode=verify-full sslrootcert=#{server.certificates.authority_path}"
+    sql = 'select ssl from pg_stat_ssl where pid = pg_backend_pid()'
+
+    expect(Open3.capture2('psql', '--no-psqlrc', '--tuples-only', connection, '--command', sql))
+      .to match([" t\n\n", be_success])
   end
 
   it 'removes its directory once stopped' do

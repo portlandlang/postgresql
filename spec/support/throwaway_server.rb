@@ -4,6 +4,7 @@ require 'fileutils'
 require 'open3'
 require 'socket'
 require 'tmpdir'
+require_relative 'certificates'
 require_relative 'password_roles'
 
 # A PostgreSQL server for specs and fixture recording: a fresh cluster in a
@@ -11,6 +12,8 @@ require_relative 'password_roles'
 # postgres role. It never touches a developer's own server.
 #
 # The PasswordRoles are the exception: they have to log in with a password.
+#
+# It serves TLS too, with fresh Certificates in its directory.
 #
 # Needs PostgreSQL's initdb, pg_ctl, postgres and psql on the PATH.
 class ThrowawayServer
@@ -21,7 +24,7 @@ class ThrowawayServer
   MINIMUM_VERSION = 18
   USER            = 'postgres'
 
-  attr_reader :directory, :port
+  attr_reader :certificates, :directory, :port
 
   def database = DATABASE
   def host     = HOST
@@ -40,6 +43,7 @@ class ThrowawayServer
     @directory = Dir.mktmpdir('postgresql-', '/tmp')
     @port = free_port
     initialize_cluster
+    @certificates = Certificates.new(directory).write
     require_passwords
     start_server
     create_password_roles
@@ -77,12 +81,7 @@ class ThrowawayServer
 
   def data_directory = File.join(directory, 'data')
 
-  def free_port
-    server = TCPServer.new(HOST, 0)
-    server.addr[1]
-  ensure
-    server&.close
-  end
+  def free_port = Addrinfo.tcp(HOST, 0).bind { it.local_address.ip_port }
 
   def initialize_cluster
     run('initdb',
@@ -119,7 +118,8 @@ class ThrowawayServer
       "-c listen_addresses=#{HOST}",
       "-c unix_socket_directories=#{directory}",
       '-c fsync=off',
-      '-c timezone=UTC'
+      '-c timezone=UTC',
+      *certificates.server_options
     ].join(' ')
   end
 
