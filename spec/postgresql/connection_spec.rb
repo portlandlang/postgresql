@@ -365,6 +365,45 @@ RSpec.describe PostgreSQL::Connection, :server do
       end
     end
 
+    describe 'client certificates' do
+      def cert_options(**)
+        server_options(user: server.cert_user,
+                       sslcert: server.certificates.client_certificate_path,
+                       sslkey: server.certificates.client_key_path,
+                       **)
+      end
+
+      let(:missing_file) { File.join(server.directory, 'missing') }
+
+      it 'logs in with a client certificate' do
+        connection = described_class.new(**cert_options)
+
+        expect(connection.query('select current_user').rows).to eq([[server.cert_user]])
+      ensure
+        connection&.close
+      end
+
+      it 'sends no certificate when the sslcert file does not exist' do
+        expect { described_class.new(**cert_options(sslcert: missing_file)) }
+          .to raise_error(PostgreSQL::ServerError, /connection requires a valid client certificate/)
+      end
+
+      it "raises a ConnectionError when there's a certificate but no key, in words like libpq's" do
+        expect { described_class.new(**cert_options(sslkey: missing_file)) }
+          .to raise_error(PostgreSQL::ConnectionError,
+                          /certificate present, but not private key file "#{missing_file}"/)
+      end
+
+      it 'raises a ConnectionError when others can read the key file, like libpq' do
+        open_key = File.join(server.directory, 'open.key')
+        FileUtils.cp(server.certificates.client_key_path, open_key)
+        File.chmod(0o644, open_key)
+
+        expect { described_class.new(**cert_options(sslkey: open_key)) }
+          .to raise_error(PostgreSQL::ConnectionError, /private key file "#{open_key}" has group or world access/)
+      end
+    end
+
     # What the client sends after a server without TLS refuses it: the
     # protocol version from its StartupMessage, or nil.
     def protocol_version_after_refusal(sslmode)

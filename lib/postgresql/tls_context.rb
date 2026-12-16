@@ -18,17 +18,47 @@ module PostgreSQL
     end
 
     # With a store of trusted roots, the server's certificate must chain to
-    # one of them; without, any certificate will do.
+    # one of them; without, any certificate will do. The client certificate
+    # goes too, if there is one.
     def build
       context = OpenSSL::SSL::SSLContext.new
       context.min_version = OpenSSL::SSL::TLS1_2_VERSION
       context.alpn_protocols = [ALPN_PROTOCOL]
       context.cert_store = root_store
       context.verify_mode = context.cert_store ? OpenSSL::SSL::VERIFY_PEER : OpenSSL::SSL::VERIFY_NONE
+      add_client_certificate(context) if File.exist?(settings.sslcert)
       context
     end
 
     private
+
+    # The file's first certificate is the client's; any others are the chain
+    # to its authority.
+    def add_client_certificate(context)
+      certificate, *chain = OpenSSL::X509::Certificate.load_file(settings.sslcert)
+      context.add_certificate(certificate, client_key, chain)
+    end
+
+    def client_key
+      path = settings.sslkey
+      raise failure("certificate present, but not private key file #{path.inspect}") unless File.exist?(path)
+
+      check_key_permissions(path)
+      OpenSSL::PKey.read(File.read(path))
+    end
+
+    # As in libpq: a key file we own must be readable by us only; one root
+    # owns, by root and its group only. Others aren't checked.
+    def check_key_permissions(path)
+      stat = File.stat(path)
+      open_to_others = (stat.uid == Process.euid && stat.mode.anybits?(0o077)) ||
+                       (stat.uid.zero? && stat.mode.anybits?(0o037))
+      return unless open_to_others
+
+      raise failure("private key file #{path.inspect} has group or world access; file must have permissions " \
+                    'u=rw (0600) or less if owned by the current user, or permissions u=rw,g=r (0640) or less ' \
+                    'if owned by root')
+    end
 
     def failure(reason) = ConnectionError.new("connection to #{settings.address} failed: #{reason}")
 
