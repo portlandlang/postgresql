@@ -8,6 +8,7 @@ module PostgreSQL
     # libpq's environment variables for the settings, read as defaults.
     VARIABLES = {
       application_name: 'PGAPPNAME',
+      channel_binding: 'PGCHANNELBINDING',
       connect_timeout: 'PGCONNECT_TIMEOUT',
       database: 'PGDATABASE',
       host: 'PGHOST',

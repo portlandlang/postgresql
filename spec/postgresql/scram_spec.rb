@@ -81,6 +81,34 @@ RSpec.describe PostgreSQL::SCRAM do
     end
   end
 
+  describe 'channel binding' do
+    def final_message(**) = described_class.new(password: 'pencil', nonce: 'abc', **).client_final_message(server_first)
+
+    let(:server_first) { 'r=abcdef,s=c2FsdA==,i=1' }
+
+    it 'starts with the GS2 header it is given' do
+      scram = described_class.new(password: 'pencil', nonce: 'abc', gs2_header: 'p=tls-server-end-point,,')
+
+      expect(scram.client_first_message).to eq('p=tls-server-end-point,,n=,r=abc')
+    end
+
+    it 'sends the GS2 header and the channel binding data, in base64, in c=' do
+      header_and_data = ['p=tls-server-end-point,,'.b + "\x01\x02".b].pack('m0')
+
+      expect(final_message(gs2_header: 'p=tls-server-end-point,,', channel_binding_data: "\x01\x02".b))
+        .to start_with("c=#{header_and_data},r=abcdef,")
+    end
+
+    it 'sends "y,," when the client could bind, but the server offered no way to' do
+      expect(final_message(gs2_header: 'y,,')).to start_with('c=eSws,r=abcdef,')
+    end
+
+    it 'proves the password over the channel binding too' do
+      expect(final_message(gs2_header: 'y,,').split(',p=').last)
+        .not_to eq(final_message.split(',p=').last)
+    end
+  end
+
   describe 'checking the server' do
     it 'rejects a nonce that does not start with ours' do
       expect { scram.client_final_message(server_first_message(r: 'someone-elses-nonce')) }

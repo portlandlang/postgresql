@@ -82,6 +82,9 @@ module PostgreSQL
       raise
     end
 
+    # The StartupMessage, which opens the conversation with the server.
+    def opening_message = Protocol::Frontend::StartupMessage.new(parameters: settings.startup_parameters)
+
     # The socket to talk over, encrypted if tls. Closed if TLS can't be
     # started.
     def open_socket(deadline, tls:)
@@ -117,9 +120,9 @@ module PostgreSQL
     # Startup must finish by the deadline. The socket's timeout is reset to
     # what's left before each message, then cleared.
     def start(deadline)
-      authenticator = Authenticator.new(settings)
+      authenticator = Authenticator.new(settings, server_certificate: @channel.server_certificate)
       @channel.timeout = deadline.remaining
-      @channel.write(Protocol::Frontend::StartupMessage.new(parameters: settings.startup_parameters))
+      @channel.write(opening_message)
       until (message = @channel.read_message).is_a?(Protocol::Backend::ReadyForQuery)
         startup_message(message, authenticator)
         @channel.timeout = deadline.remaining

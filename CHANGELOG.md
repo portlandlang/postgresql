@@ -22,4 +22,5 @@
 - Add the `sslsni` setting: the host name goes in SNI unless it's `0` (or `false`), or an IP address.
 - Every TLS setting is a keyword option, a URL parameter, and an environment variable (`PGSSLMODE`, `PGSSLROOTCERT`, `PGSSLCERT`, `PGSSLKEY`, `PGSSLSNI`). TLS failures raise `PostgreSQL::SSLError`, a `ConnectionError`.
 - Add the `sslnegotiation` setting (keyword option, URL parameter or `PGSSLNEGOTIATION`): `postgres`, the default, asks for TLS with an `SSLRequest` first; `direct` starts TLS straight away, saving a round trip. As in libpq, `direct` needs `sslmode` `require` or stronger, and the server must agree to the `postgresql` ALPN protocol.
+- Bind SCRAM to the TLS connection (SCRAM-SHA-256-PLUS, with `tls-server-end-point` channel binding) when the server offers it, so a server in the middle can't relay the login. Add libpq's `channel_binding` setting (keyword option, URL parameter or `PGCHANNELBINDING`): `prefer` (the default), `require` (fail unless the login is bound) or `disable`.
 - A connection the server resets, or that otherwise breaks, raises `PostgreSQL::ConnectionError` in libpq's words, not the socket's own error.
