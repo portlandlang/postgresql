@@ -4,11 +4,11 @@ module PostgreSQL
   # Opens a Channel to the server and finishes startup on it, as the
   # settings say.
   class Connector
+    # The BackendKeyData the server sent: what a cancel request needs.
+    attr_reader :backend_key_data
+
     # The Channel, ready for queries, once connected.
     attr_reader :channel
-
-    # The server process serving the connection.
-    attr_reader :process_id
 
     attr_reader :settings
 
@@ -34,6 +34,25 @@ module PostgreSQL
       end
     end
 
+    # Asks the server, on a new connection, to cancel the query its process
+    # with backend_key_data is running. It's encrypted if tls, like libpq's
+    # PQcancelBlocking does for encrypted connections. Waits, within
+    # settings.connect_timeout, for the server to close it.
+    def cancel(backend_key_data, tls:)
+      deadline = Deadline.new(settings.connect_timeout)
+      socket = open_socket(deadline, tls:)
+      socket.to_io.timeout = deadline.remaining
+      socket.write(Protocol::Frontend::CancelRequest.new(**backend_key_data.to_h).encode)
+      wait_for_close(socket)
+    rescue IO::TimeoutError
+      raise ConnectionError, "cancel request to #{settings.address} failed: timeout expired"
+    ensure
+      socket&.close
+    end
+
+    # The server process serving the connection.
+    def process_id = backend_key_data&.process_id
+
     private
 
     # Opens the socket, starts TLS if tls, and finishes startup.
@@ -47,6 +66,15 @@ module PostgreSQL
     rescue StandardError
       socket&.close
       raise
+    end
+
+    # The server closes the connection once it has a cancel request, with
+    # no TLS close_notify; that's fine too.
+    def wait_for_close(socket)
+      socket.read(1)
+      nil
+    rescue OpenSSL::SSL::SSLError, SystemCallError
+      nil
     end
 
     # The StartupMessage, which opens the conversation with the server.
@@ -82,7 +110,7 @@ module PostgreSQL
     def startup_message(message, authenticator)
       case message
       when Protocol::Backend::Authentication then authenticate(message, authenticator)
-      when Protocol::Backend::BackendKeyData then @process_id = message.process_id
+      when Protocol::Backend::BackendKeyData then @backend_key_data = message
       when Protocol::Backend::ErrorResponse  then raise ServerError.for(message.fields)
       else raise ProtocolError, "unexpected #{message.class.name} during startup"
       end

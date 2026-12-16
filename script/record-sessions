@@ -17,6 +17,7 @@ require_relative '../spec/support/throwaway_server'
 
 # Session name => SQL that psql sends as one simple query.
 SESSIONS = {
+  'cancel' => 'select pg_sleep(10)',
   'cleartext_password' => 'select 1',
   'command' => 'create temporary table things (id integer)',
   'empty_query' => ';',
@@ -64,6 +65,12 @@ PASSWORD_SESSIONS = {
   'scram_sha_256' => :scram_user
 }.freeze
 
+# Sessions where psql is interrupted (Ctrl-C) a second into its query, so it
+# cancels it. The cancel request comes on a second connection, recorded into
+# cancel_request.bin, with the server's answer (nothing) in
+# cancel_response.bin.
+CANCELLED_SESSIONS = ['cancel'].freeze
+
 FIXTURES = File.expand_path('../spec/fixtures/sessions', __dir__)
 
 def relay(from:, to:, path:)
@@ -78,18 +85,35 @@ def relay(from:, to:, path:)
   end
 end
 
-# Accepts one connection on listener and relays it to the server, recording
-# each direction into destination.
-def start_proxy(listener:, server:, destination:)
+# The files each connection's two directions are recorded into, in the order
+# psql opens them.
+CONNECTION_FILES = [
+  %w[frontend.bin backend.bin],
+  %w[cancel_request.bin cancel_response.bin]
+].freeze
+
+# Accepts connections on listener, one or two of them, and relays each to
+# the server, recording each direction into destination.
+def start_proxy(listener:, server:, destination:, connections:)
   Thread.new do
-    client = listener.accept
-    upstream = TCPSocket.new(server.host, server.port)
-    relays = [
-      Thread.new { relay(from: client, to: upstream, path: File.join(destination, 'frontend.bin')) },
-      Thread.new { relay(from: upstream, to: client, path: File.join(destination, 'backend.bin')) }
-    ]
+    relays = CONNECTION_FILES.first(connections).flat_map do |frontend, backend|
+      relay_both_ways(client: listener.accept,
+                      server:,
+                      frontend: File.join(destination, frontend),
+                      backend: File.join(destination, backend))
+    end
     relays.each(&:join)
   end
+end
+
+# Relays client to the server and back, each direction in a thread of its own,
+# recording into the frontend and backend paths.
+def relay_both_ways(client:, server:, frontend:, backend:)
+  upstream = TCPSocket.new(server.host, server.port)
+  [
+    Thread.new { relay(from: client, to: upstream, path: frontend) },
+    Thread.new { relay(from: upstream, to: client, path: backend) }
+  ]
 end
 
 # The user and password psql logs in with for the session.
@@ -107,6 +131,15 @@ def psql_connection(name:, port:, server:, user:)
   "host=127.0.0.1 port=#{port} user=#{user} dbname=#{server.database} sslmode=#{ssl_mode} gssencmode=disable"
 end
 
+# Runs psql, then interrupts it a second in, like Ctrl-C, so it cancels its
+# query.
+def interrupt_psql(environment:, command:)
+  pid = spawn(environment, *command, out: File::NULL, err: File::NULL)
+  sleep 1
+  Process.kill('INT', pid)
+  Process.wait(pid)
+end
+
 def run_psql(name:, port:, server:)
   login = login(name:, server:)
   environment = { 'PGPASSWORD' => login[:password] }
@@ -114,6 +147,8 @@ def run_psql(name:, port:, server:)
   # psql exits non-zero when the server reports an error, which some sessions record on purpose.
   if SCRIPTS.key?(name)
     IO.popen(environment, [*command, '--file=-'], 'w', out: File::NULL, err: File::NULL) { it.write(SCRIPTS[name]) }
+  elsif CANCELLED_SESSIONS.include?(name)
+    interrupt_psql(environment:, command: [*command, '--command', SESSIONS.fetch(name)])
   else
     system(environment, *command, '--command', SESSIONS.fetch(name), out: File::NULL, err: File::NULL)
   end
@@ -124,7 +159,8 @@ def record(name:, server:)
   FileUtils.mkdir_p(destination)
 
   listener = TCPServer.new('127.0.0.1', 0)
-  proxy = start_proxy(listener:, server:, destination:)
+  connections = CANCELLED_SESSIONS.include?(name) ? 2 : 1
+  proxy = start_proxy(listener:, server:, destination:, connections:)
   run_psql(name:, port: listener.addr[1], server:)
   proxy.join(5) || abort("#{name}: proxy did not finish")
   listener.close
