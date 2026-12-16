@@ -20,6 +20,15 @@ module PostgreSQL
       user: nil
     }.freeze
 
+    # libpq's environment variables for the members, read as defaults.
+    ENVIRONMENT_VARIABLES = {
+      application_name: 'PGAPPNAME',
+      database: 'PGDATABASE',
+      host: 'PGHOST',
+      port: 'PGPORT',
+      user: 'PGUSER'
+    }.freeze
+
     # Where PostgreSQL builds put their Unix sockets: Debian and others, then
     # PostgreSQL's own default. libpq has one of these compiled in; we look for
     # a socket in each, and fall back to the last.
@@ -30,10 +39,14 @@ module PostgreSQL
 
     # Options are the members: application_name, database, host, port, user.
     # Unknown options raise ArgumentError.
-    def initialize(url: nil, **options)
-      settings = DEFAULTS.merge(url_options(url).compact, options.compact)
+    #
+    # As in libpq, options win over the URL, which wins over environment
+    # variables (PGHOST, PGPORT, PGUSER, PGDATABASE, PGAPPNAME). Pass an
+    # environment other than ENV to read them, and USER, from elsewhere.
+    def initialize(environment: ENV, url: nil, **options)
+      settings = DEFAULTS.merge(environment_options(environment), url_options(url).compact, options.compact)
       port = Integer(settings[:port])
-      user = settings[:user] || default_user
+      user = settings[:user] || default_user(environment)
       host = settings[:host] || default_host(port)
       super(**settings, database: settings[:database] || user, host:, port:, user:)
     end
@@ -58,8 +71,15 @@ module PostgreSQL
       URI.decode_uri_component(component)
     end
 
-    def default_user
-      ENV.fetch('USER') { raise ArgumentError, 'no user given, and USER is not set' }
+    def default_user(environment)
+      environment.fetch('USER') { raise ArgumentError, 'no user given, and USER is not set' }
+    end
+
+    # Empty variables count as unset: libpq reads them, then treats an empty
+    # host, port, user or database as missing.
+    def environment_options(environment)
+      options = ENVIRONMENT_VARIABLES.transform_values { environment[it] }
+      options.reject { |_name, value| value.nil? || value.empty? }
     end
 
     def query_options(query)

@@ -2,22 +2,71 @@
 
 RSpec.describe PostgreSQL::ConnectionSettings do
   describe 'defaults' do
-    subject(:settings) { described_class.new }
+    subject(:settings) { described_class.new(environment:) }
+
+    let(:environment) { { 'USER' => 'alice' } }
 
     it 'connects over a Unix socket, on port 5432' do
       expect(settings).to have_attributes(unix_socket?: true, port: 5432)
     end
 
     it 'looks for the socket in /tmp when no usual directory has one for the port' do
-      expect(described_class.new(port: 1).host).to eq('/tmp')
+      expect(described_class.new(environment:, port: 1).host).to eq('/tmp')
     end
 
     it 'connects as the operating system user, to the database of the same name' do
-      expect(settings).to have_attributes(user: ENV.fetch('USER'), database: ENV.fetch('USER'))
+      expect(settings).to have_attributes(user: 'alice', database: 'alice')
     end
 
     it 'sends no application name' do
       expect(settings.application_name).to be_nil
+    end
+
+    it 'needs a user when USER is not set' do
+      expect { described_class.new(environment: {}) }.to raise_error(ArgumentError, /USER/)
+    end
+
+    it 'reads the process environment unless told otherwise' do
+      expect(described_class.new(user: 'alice').port).to eq(Integer(ENV.fetch('PGPORT', 5432)))
+    end
+  end
+
+  describe 'environment variables' do
+    let(:environment) do
+      {
+        'PGAPPNAME' => 'billing',
+        'PGDATABASE' => 'shop',
+        'PGHOST' => 'db.example.com',
+        'PGPORT' => '6543',
+        'PGUSER' => 'bob',
+        'USER' => 'alice'
+      }
+    end
+
+    it 'reads defaults from them, like libpq' do
+      expect(described_class.new(environment:)).to have_attributes(
+        application_name: 'billing',
+        database: 'shop',
+        host: 'db.example.com',
+        port: 6543,
+        user: 'bob'
+      )
+    end
+
+    it 'lets the URL win over them' do
+      settings = described_class.new(environment:, url: 'postgresql://carol@other.example.com/books')
+
+      expect(settings).to have_attributes(database: 'books', host: 'other.example.com', port: 6543, user: 'carol')
+    end
+
+    it 'lets keyword options win over them' do
+      expect(described_class.new(environment:, host: 'other.example.com').host).to eq('other.example.com')
+    end
+
+    it 'ignores empty ones' do
+      settings = described_class.new(environment: { 'PGHOST' => '', 'PGPORT' => '', 'USER' => 'alice' })
+
+      expect(settings).to have_attributes(unix_socket?: true, port: 5432)
     end
   end
 
