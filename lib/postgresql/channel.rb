@@ -43,7 +43,7 @@ module PostgreSQL
     # ConnectionError if the server has closed the connection.
     def read_message
       loop do
-        message = @reader.read_message
+        message = receive
         raise ConnectionError, 'server closed the connection unexpectedly' if message.nil?
 
         case message
@@ -64,11 +64,26 @@ module PostgreSQL
       @socket.to_io.timeout = seconds
     end
 
+    # Raises ConnectionError if the server has gone.
     def write(message)
       @socket.write(message.encode)
+    rescue Errno::ECONNRESET, Errno::EPIPE
+      raise ConnectionError, 'server closed the connection unexpectedly'
+    rescue SystemCallError, OpenSSL::SSL::SSLError => error
+      raise ConnectionError, "could not send data to server: #{error.message}"
     end
 
     private
+
+    # libpq's words for a connection that breaks. Timeouts (IO::TimeoutError)
+    # go through as they are, for the caller to describe.
+    def receive
+      @reader.read_message
+    rescue Errno::ECONNRESET
+      raise ConnectionError, 'server closed the connection unexpectedly'
+    rescue SystemCallError, OpenSSL::SSL::SSLError => error
+      raise ConnectionError, "could not receive data from server: #{error.message}"
+    end
 
     def parameter_status(message)
       @parameters[message.name] = message.value

@@ -443,6 +443,29 @@ RSpec.describe PostgreSQL::Connection, :server do
       .to raise_error(PostgreSQL::ConnectionError, /127\.0\.0\.1:#{port}/)
   end
 
+  # Accepts one connection on listener, reads what the client sends, resets
+  # the connection, then stops listening.
+  def reset_connection(listener)
+    Thread.new do
+      client = listener.accept
+      client.readpartial(1024)
+      client.setsockopt(Socket::SOL_SOCKET, Socket::SO_LINGER, [1, 0].pack('ii'))
+      client.close
+    ensure
+      listener.close
+    end
+  end
+
+  it 'raises a ConnectionError when the server resets the connection' do
+    listener = TCPServer.new('127.0.0.1', 0)
+    resetter = reset_connection(listener)
+
+    expect { described_class.new(**server_options(port: listener.addr[1], sslmode: 'disable', connect_timeout: 2)) }
+      .to raise_error(PostgreSQL::ConnectionError, /server closed the connection unexpectedly/)
+  ensure
+    resetter&.join(5)
+  end
+
   it 'gives up after connect_timeout when the server never answers startup' do
     listener = TCPServer.new('127.0.0.1', 0)
     port = listener.addr[1]
