@@ -11,6 +11,7 @@ The gem has no `C` extensions of its own. And it doesn’t use `libpq`. It uses 
 ## Requirements
 
 - Ruby 4.0+
+- PostgreSQL 18+
 
 ## Installation
 
