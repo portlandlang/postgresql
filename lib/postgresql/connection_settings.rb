@@ -8,6 +8,8 @@ module PostgreSQL
     :host,
     :password,
     :port,
+    :sslcert,
+    :sslkey,
     :sslmode,
     :sslrootcert,
     :user
@@ -27,6 +29,8 @@ module PostgreSQL
       host: nil,
       password: nil,
       port: 5432,
+      sslcert: nil,
+      sslkey: nil,
       sslmode: nil,
       sslrootcert: nil,
       user: nil
@@ -40,6 +44,8 @@ module PostgreSQL
       host: 'PGHOST',
       password: 'PGPASSWORD',
       port: 'PGPORT',
+      sslcert: 'PGSSLCERT',
+      sslkey: 'PGSSLKEY',
       sslmode: 'PGSSLMODE',
       sslrootcert: 'PGSSLROOTCERT',
       user: 'PGUSER'
@@ -57,11 +63,15 @@ module PostgreSQL
     SYSTEM_ROOTS = 'system'
 
     # Options are the members: application_name, connect_timeout, database,
-    # host, password, port, sslmode, sslrootcert, user. Unknown options raise
-    # ArgumentError.
+    # host, password, port, sslcert, sslkey, sslmode, sslrootcert, user.
+    # Unknown options raise ArgumentError.
     #
     # connect_timeout is the most seconds to spend connecting, startup
     # included. nil, zero or less waits indefinitely, as in libpq.
+    #
+    # sslcert and sslkey are the files of a client certificate and its key,
+    # sent if the certificate file exists. By default they're
+    # ~/.postgresql/postgresql.crt and postgresql.key.
     #
     # sslmode is one of libpq's SSL_MODES, and "prefer" by default, as in
     # libpq.
@@ -72,8 +82,8 @@ module PostgreSQL
     #
     # As in libpq, options win over the URL, which wins over environment
     # variables (PGHOST, PGPORT, PGUSER, PGPASSWORD, PGDATABASE, PGAPPNAME,
-    # PGCONNECT_TIMEOUT, PGSSLMODE, PGSSLROOTCERT). Pass an environment other
-    # than ENV to read them, USER and HOME from elsewhere.
+    # PGCONNECT_TIMEOUT, PGSSLCERT, PGSSLKEY, PGSSLMODE, PGSSLROOTCERT). Pass an
+    # environment other than ENV to read them, USER and HOME from elsewhere.
     def initialize(environment: ENV, url: nil, **options)
       url_options = url ? ConnectionURL.new(url).options : {}
       settings = DEFAULTS.merge(environment_options(environment), url_options, options.compact)
@@ -118,6 +128,8 @@ module PostgreSQL
 
     def checked_ssl(settings, environment)
       {
+        sslcert: settings[:sslcert] || postgresql_file(environment, 'postgresql.crt'),
+        sslkey: settings[:sslkey] || postgresql_file(environment, 'postgresql.key'),
         sslmode: ssl_mode(settings[:sslmode], sslrootcert: settings[:sslrootcert]),
         sslrootcert: settings[:sslrootcert] || postgresql_file(environment, 'root.crt')
       }

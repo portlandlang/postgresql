@@ -293,6 +293,36 @@ RSpec.describe PostgreSQL::ConnectionSettings do
     end
   end
 
+  describe 'sslcert and sslkey' do
+    let(:environment) { { 'HOME' => '/home/alice', 'USER' => 'alice' } }
+
+    it "are ~/.postgresql/postgresql.crt and .key by default, like libpq's" do
+      expect(described_class.new(environment:)).to have_attributes(
+        sslcert: '/home/alice/.postgresql/postgresql.crt',
+        sslkey: '/home/alice/.postgresql/postgresql.key'
+      )
+    end
+
+    it 'take keyword options' do
+      expect(described_class.new(environment:, sslcert: '/etc/client.crt', sslkey: '/etc/client.key'))
+        .to have_attributes(sslcert: '/etc/client.crt', sslkey: '/etc/client.key')
+    end
+
+    it 'read the sslcert and sslkey URL parameters' do
+      url = 'postgresql://db.example.com/shop?sslcert=/etc/client.crt&sslkey=/etc/client.key'
+
+      expect(described_class.new(environment:, url:))
+        .to have_attributes(sslcert: '/etc/client.crt', sslkey: '/etc/client.key')
+    end
+
+    it 'read PGSSLCERT and PGSSLKEY' do
+      variables = { 'PGSSLCERT' => '/etc/client.crt', 'PGSSLKEY' => '/etc/client.key' }
+
+      expect(described_class.new(environment: environment.merge(variables)))
+        .to have_attributes(sslcert: '/etc/client.crt', sslkey: '/etc/client.key')
+    end
+  end
+
   describe '#startup_parameters' do
     it 'lists the parameters that have values' do
       settings = described_class.new(user: 'alice', database: 'shop')
