@@ -55,13 +55,14 @@ This repository is a fork of [schneems/postgresql](https://github.com/schneems/p
 ## Development
 
 ```sh
-script/setup            # set up the project after cloning it
-script/update           # bring dependencies up to date after pulling
-script/test             # run the specs and RuboCop
-script/server           # run a throwaway PostgreSQL server; Ctrl-C removes it
-script/record-sessions  # re-record the protocol fixtures in spec/fixtures/sessions/
-script/console          # start IRB with the gem loaded
-script/cibuild          # what CI runs: set up, then test
+script/setup                   # set up the project after cloning it
+script/update                  # bring dependencies up to date after pulling
+script/test                    # run the specs and RuboCop
+script/server                  # run a throwaway PostgreSQL server; Ctrl-C removes it
+script/record-sessions         # re-record the protocol fixtures in spec/fixtures/sessions/
+script/generate-server-errors  # regenerate the error classes from PostgreSQL's errcodes.txt
+script/console                 # start IRB with the gem loaded
+script/cibuild                 # what CI runs: set up, then test
 ```
 
 ## Contributing
