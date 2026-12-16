@@ -23,6 +23,7 @@ require_relative 'postgresql/socket_opener'
 require_relative 'postgresql/tls_context'
 require_relative 'postgresql/tls_negotiator'
 require_relative 'postgresql/tls_server_end_point'
+require_relative 'postgresql/connector'
 require_relative 'postgresql/connection'
 
 # A PostgreSQL client, written in Ruby.
