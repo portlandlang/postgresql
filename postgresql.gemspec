@@ -4,7 +4,7 @@ require_relative "lib/postgresql/version"
 
 Gem::Specification.new do |spec|
   spec.name = "postgresql"
-  spec.version = Postgresql::VERSION
+  spec.version = PostgreSQL::VERSION
   spec.authors = ["Shane Becker"]
   spec.email = ["veganstraightedge@gmail.com"]
 
