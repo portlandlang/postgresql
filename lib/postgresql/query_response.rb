@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
 module PostgreSQL
-  # Collects the server's response to one simple query, which can hold
-  # several statements: a Result for each, or the error that stopped them.
+  # Collects the server's response to a query, which can hold several
+  # statements: a Result for each, or the error that stopped them.
   class QueryResponse
     # encoding is the connection's client encoding, for text-format values.
     def initialize(encoding:)
@@ -13,26 +13,19 @@ module PostgreSQL
       @error = nil
     end
 
-    # Text-format values are in the client encoding; binary-format values
-    # stay binary.
-    def add_row(values)
-      @rows << values.each_with_index.map do |value, index|
-        @fields[index]&.format == :text ? value&.force_encoding(@encoding) : value
+    # Takes in each message before ReadyForQuery. ParseComplete,
+    # BindComplete, NoData and the like carry nothing a Result needs.
+    def add(message)
+      case message
+      when Protocol::Backend::BindComplete, Protocol::Backend::CloseComplete,
+           Protocol::Backend::NoData, Protocol::Backend::ParseComplete then nil
+      when Protocol::Backend::CommandComplete    then complete(message.tag)
+      when Protocol::Backend::DataRow            then add_row(message.values)
+      when Protocol::Backend::EmptyQueryResponse then complete(nil)
+      when Protocol::Backend::ErrorResponse      then fail(message.fields)
+      when Protocol::Backend::RowDescription     then @fields = message.fields
+      else raise ProtocolError, "unexpected #{message.class.name} in a query response"
       end
-    end
-
-    def complete(command_tag)
-      @results << Result.new(fields: @fields, rows: @rows, command_tag:)
-      @fields = []
-      @rows = []
-    end
-
-    def describe(fields)
-      @fields = fields
-    end
-
-    def empty
-      complete(nil)
     end
 
     def fail(fields)
@@ -48,6 +41,22 @@ module PostgreSQL
       raise @error if @error
 
       @results
+    end
+
+    private
+
+    # Text-format values are in the client encoding; binary-format values
+    # stay binary.
+    def add_row(values)
+      @rows << values.each_with_index.map do |value, index|
+        @fields[index]&.format == :text ? value&.force_encoding(@encoding) : value
+      end
+    end
+
+    def complete(command_tag)
+      @results << Result.new(fields: @fields, rows: @rows, command_tag:)
+      @fields = []
+      @rows = []
     end
   end
 end

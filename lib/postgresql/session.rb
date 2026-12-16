@@ -40,7 +40,7 @@ module PostgreSQL
 
       write(*pipeline.messages, Protocol::Frontend::Sync.new)
       response = QueryResponse.new(encoding:)
-      read_until_ready { query_message(it, response) }
+      read_until_ready { response.add(it) }
       response.results
     end
 
@@ -105,26 +105,11 @@ module PostgreSQL
       @channel.write(*messages)
     end
 
-    # ParseComplete, BindComplete, NoData and the like carry nothing a Result
-    # needs.
-    def query_message(message, response)
-      case message
-      when Protocol::Backend::BindComplete, Protocol::Backend::CloseComplete,
-           Protocol::Backend::NoData, Protocol::Backend::ParseComplete then nil
-      when Protocol::Backend::CommandComplete    then response.complete(message.tag)
-      when Protocol::Backend::DataRow            then response.add_row(message.values)
-      when Protocol::Backend::EmptyQueryResponse then response.empty
-      when Protocol::Backend::ErrorResponse      then response.fail(message.fields)
-      when Protocol::Backend::RowDescription     then response.describe(message.fields)
-      else raise ProtocolError, "unexpected #{message.class.name} in a query response"
-      end
-    end
-
     # The Result of the messages up to ReadyForQuery, or the error the server
     # reported.
     def read_response
       response = QueryResponse.new(encoding:)
-      read_until_ready { query_message(it, response) }
+      read_until_ready { response.add(it) }
       response.result
     end
 
