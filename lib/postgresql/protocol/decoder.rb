@@ -4,6 +4,29 @@ module PostgreSQL
   module Protocol
     # Turns a backend message's type byte and payload into a message object.
     class Decoder
+      # Field codes in ErrorResponse and NoticeResponse. Clients must ignore
+      # codes they don't know, so later servers can add more.
+      ERROR_FIELDS = {
+        'C' => :code,
+        'D' => :detail,
+        'F' => :file,
+        'H' => :hint,
+        'L' => :line,
+        'M' => :message,
+        'P' => :position,
+        'R' => :routine,
+        'S' => :localized_severity,
+        'V' => :severity,
+        'W' => :where,
+        'c' => :column_name,
+        'd' => :data_type_name,
+        'n' => :constraint_name,
+        'p' => :internal_position,
+        'q' => :internal_query,
+        's' => :schema_name,
+        't' => :table_name
+      }.freeze
+
       FORMATS = {
         0 => :text,
         1 => :binary
@@ -17,12 +40,14 @@ module PostgreSQL
 
       # One branch per message type, written out rather than looked up and
       # dispatched with send, so it grows with the protocol.
-      def decode(type:, payload:) # rubocop:disable Metrics/CyclomaticComplexity, Metrics/MethodLength
+      def decode(type:, payload:) # rubocop:disable Metrics/AbcSize, Metrics/CyclomaticComplexity, Metrics/MethodLength
         case type
         when 'C' then Backend::CommandComplete.new(tag: payload.cstring)
         when 'D' then data_row(payload)
+        when 'E' then Backend::ErrorResponse.new(fields: error_fields(payload))
         when 'I' then Backend::EmptyQueryResponse.new
         when 'K' then backend_key_data(payload)
+        when 'N' then Backend::NoticeResponse.new(fields: error_fields(payload))
         when 'R' then authentication(payload)
         when 'S' then parameter_status(payload)
         when 'T' then row_description(payload)
@@ -40,6 +65,17 @@ module PostgreSQL
           payload.bytes(length) unless length == -1
         end
         Backend::DataRow.new(values:)
+      end
+
+      # Pairs of a code byte and a string, ended by a zero byte.
+      def error_fields(payload)
+        fields = {}
+        while (code = payload.byte) != "\0"
+          value = payload.cstring
+          name = ERROR_FIELDS[code]
+          fields[name] = value if name
+        end
+        fields
       end
 
       def field_description(payload)

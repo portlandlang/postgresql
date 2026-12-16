@@ -71,6 +71,27 @@ RSpec.describe PostgreSQL::Protocol::Decoder do
     )
   end
 
+  it 'decodes an error, with its fields by name' do
+    expect(query_response('error')).to match(
+      [
+        an_instance_of(PostgreSQL::Protocol::Backend::ErrorResponse)
+          .and(have_attributes(fields: include(severity: 'ERROR', code: '22012', message: 'division by zero'))),
+        ready
+      ]
+    )
+  end
+
+  it 'decodes a notice, followed by the rest of the response' do
+    expect(query_response('notice')).to match(
+      [
+        an_instance_of(PostgreSQL::Protocol::Backend::NoticeResponse)
+          .and(have_attributes(fields: include(severity: 'NOTICE', code: '00000', message: 'hello'))),
+        command_complete('DO'),
+        ready
+      ]
+    )
+  end
+
   it 'decodes an empty query' do
     expect(query_response('empty_query')).to eq([PostgreSQL::Protocol::Backend::EmptyQueryResponse.new, ready])
   end
