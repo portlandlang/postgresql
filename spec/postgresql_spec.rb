@@ -5,6 +5,26 @@ RSpec.describe PostgreSQL do
     expect(PostgreSQL::VERSION).not_to be_nil
   end
 
+  describe '.crypto' do
+    around do |example|
+      original = described_class.crypto
+      example.run
+    ensure
+      described_class.crypto = original
+    end
+
+    it 'uses openssl by default' do
+      expect(described_class.crypto).to be_a(PostgreSQL::OpenSSLCrypto)
+    end
+
+    it 'can be swapped for another backend' do
+      backend = PostgreSQL::OpenSSLCrypto.new
+      described_class.crypto = backend
+
+      expect(described_class.crypto).to be(backend)
+    end
+  end
+
   describe '.connect', :server do
     it 'returns an open connection' do
       connection = described_class.connect(**server_options)
