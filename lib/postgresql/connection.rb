@@ -20,8 +20,9 @@ module PostgreSQL
       @settings = ConnectionSettings.new(url:, **)
       @parameters = {}
       @notice_handler = method(:print_notice)
+      @decoder = Protocol::Decoder.new
       @socket = open_socket
-      @reader = Protocol::Reader.new(@socket)
+      @reader = Protocol::Reader.new(@socket, decoder: @decoder)
       start
     rescue StandardError
       @socket&.close
@@ -41,6 +42,10 @@ module PostgreSQL
 
     def closed? = @socket.closed?
 
+    # The Ruby Encoding for the server's client_encoding: what text comes
+    # back in, and what queries are converted to.
+    def encoding = @decoder.encoding
+
     # Calls the block with each Notice the server sends from now on, in place
     # of the default, which prints it to stderr like libpq does.
     def on_notice(&block)
@@ -57,8 +62,8 @@ module PostgreSQL
     def query(sql)
       raise ConnectionError, 'connection is closed' if closed?
 
-      write(Protocol::Frontend::Query.new(sql:))
-      response = QueryResponse.new
+      write(Protocol::Frontend::Query.new(sql: outgoing_text(sql)))
+      response = QueryResponse.new(encoding:)
       until (message = read_message).is_a?(Protocol::Backend::ReadyForQuery)
         query_message(message, response)
       end
@@ -88,13 +93,26 @@ module PostgreSQL
       end
     end
 
+    # Text converted to the client encoding. With a binary client encoding
+    # (SQL_ASCII), the bytes go as they are.
+    def outgoing_text(text)
+      return text if encoding == Encoding::BINARY
+
+      text.encode(encoding)
+    end
+
+    def parameter_status(message)
+      @parameters[message.name] = message.value
+      @decoder.encoding = Encodings.new.ruby_encoding(message.value) if message.name == 'client_encoding'
+    end
+
     def print_notice(notice)
       warn notice
     end
 
     # The next message, after handling any that can arrive at any time:
-    # ParameterStatus updates parameters, and notices go to the notice
-    # handler.
+    # ParameterStatus updates parameters (and the encoding), and notices go to
+    # the notice handler.
     def read_message
       loop do
         message = @reader.read_message
@@ -102,7 +120,7 @@ module PostgreSQL
 
         case message
         when Protocol::Backend::NoticeResponse  then @notice_handler.call(Notice.new(fields: message.fields))
-        when Protocol::Backend::ParameterStatus then @parameters[message.name] = message.value
+        when Protocol::Backend::ParameterStatus then parameter_status(message)
         else return message
         end
       end
