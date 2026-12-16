@@ -1,0 +1,21 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Starts a throwaway PostgreSQL server for development, prints how to connect
+# to it, and removes it on Ctrl-C. Needs PostgreSQL 18+ on the PATH.
+
+require_relative '../spec/support/throwaway_server'
+
+server = ThrowawayServer.new.start
+
+puts "PostgreSQL is running on #{server.host}:#{server.port}"
+puts "  psql \"host=#{server.host} port=#{server.port} user=#{server.user} dbname=#{server.database}\""
+puts 'Press Ctrl-C to stop it and remove it.'
+
+begin
+  sleep
+rescue Interrupt
+  puts
+ensure
+  server.stop
+end
