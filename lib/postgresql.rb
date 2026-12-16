@@ -1,13 +1,26 @@
 # frozen_string_literal: true
 
 require_relative 'postgresql/version'
-
-module PostgreSQL
-  class Error < StandardError; end
-
-  # The server sent something that doesn't follow the protocol.
-  class ProtocolError < Error; end
-end
-
-require_relative 'postgresql/connection_settings'
+require_relative 'postgresql/errors'
 require_relative 'postgresql/protocol'
+require_relative 'postgresql/connection_settings'
+require_relative 'postgresql/connection'
+
+# A PostgreSQL client, written in Ruby.
+module PostgreSQL
+  # Opens a Connection. Takes a postgresql:// URL, keyword options (see
+  # ConnectionSettings), or both.
+  #
+  # With a block, yields the connection, closes it when the block is done,
+  # and returns the block's value.
+  def self.connect(url = nil, **)
+    connection = Connection.new(url, **)
+    return connection unless block_given?
+
+    begin
+      yield connection
+    ensure
+      connection.close
+    end
+  end
+end
