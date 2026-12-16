@@ -1,3 +1,5 @@
-module Postgresql
-  VERSION = "1.0.0"
+# frozen_string_literal: true
+
+module PostgreSQL
+  VERSION = "3.0.0"
 end

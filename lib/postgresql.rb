@@ -1,6 +1,8 @@
-require "postgresql/version"
-require "pg"
+# frozen_string_literal: true
 
-module Postgresql
+require_relative "postgresql/version"
+
+module PostgreSQL
+  class Error < StandardError; end
   # Your code goes here...
 end
