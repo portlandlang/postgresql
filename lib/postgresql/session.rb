@@ -23,7 +23,7 @@ module PostgreSQL
     # See Connection#prepare.
     def prepare(sql)
       name = next_statement_name
-      write(Protocol::Frontend::Parse.new(name:, sql: outgoing_text(sql)),
+      write(Protocol::Frontend::Parse.new(name:, sql: outgoing.convert(sql)),
             Protocol::Frontend::Describe.new(target: :statement, name:),
             Protocol::Frontend::Sync.new)
       description = StatementDescription.new
@@ -34,9 +34,9 @@ module PostgreSQL
     # See Connection#query.
     def query(sql, params)
       if params.empty?
-        write(Protocol::Frontend::Query.new(sql: outgoing_text(sql)))
+        write(Protocol::Frontend::Query.new(sql: outgoing.convert(sql)))
       else
-        write(Protocol::Frontend::Parse.new(sql: outgoing_text(sql)), *run_messages('', params))
+        write(Protocol::Frontend::Parse.new(sql: outgoing.convert(sql)), *run_messages('', params))
       end
       read_response
     end
@@ -61,6 +61,9 @@ module PostgreSQL
       end
     end
 
+    # Converts queries and parameters to the client encoding, as it is now.
+    def outgoing = OutgoingText.new(encoding)
+
     # A name for a new prepared statement, unique to this session.
     def next_statement_name
       @statement_count += 1
@@ -70,7 +73,7 @@ module PostgreSQL
     # The messages that run the statement named statement, once, with
     # params, through the unnamed portal.
     def run_messages(statement, params)
-      [Protocol::Frontend::Bind.new(statement:, values: parameter_values(params)),
+      [Protocol::Frontend::Bind.new(statement:, values: outgoing.parameters(params)),
        Protocol::Frontend::Describe.new(target: :portal),
        Protocol::Frontend::Execute.new,
        Protocol::Frontend::Sync.new]
@@ -80,17 +83,6 @@ module PostgreSQL
       raise ConnectionError, 'connection is closed' if @channel.closed?
 
       @channel.write(*messages)
-    end
-
-    # Text for each parameter, in the client encoding, or nil for NULL.
-    def parameter_values(params)
-      params.map do |param|
-        case param
-        when nil    then nil
-        when String then outgoing_text(param)
-        else outgoing_text(param.to_s)
-        end
-      end
     end
 
     # ParseComplete, BindComplete, NoData and the like carry nothing a Result
@@ -123,14 +115,6 @@ module PostgreSQL
         yield message
       end
       @transaction_status = message.transaction_status
-    end
-
-    # Text converted to the client encoding. With a binary client encoding
-    # (SQL_ASCII), the bytes go as they are.
-    def outgoing_text(text)
-      return text if encoding == Encoding::BINARY
-
-      text.encode(encoding)
     end
   end
 end
