@@ -7,10 +7,12 @@ module PostgreSQL
     # :idle, :in_transaction or :failed, as of the last ReadyForQuery.
     attr_reader :transaction_status
 
-    def initialize(channel, transaction_status:)
+    # With decode_types, values in results are decoded with a TypeRegistry.
+    def initialize(channel, transaction_status:, decode_types: false)
       @channel = channel
       @transaction_status = transaction_status
       @statement_count = 0
+      @types = TypeRegistry.new(self) if decode_types
     end
 
     # Frees the prepared statement named name.
@@ -47,7 +49,7 @@ module PostgreSQL
       write(*pipeline.messages, Protocol::Frontend::Sync.new)
       response = QueryResponse.new(encoding:)
       read_until_ready { response.add(it) }
-      response.results
+      response.results.map { decoded(it) }
     end
 
     # See Connection#prepare.
@@ -58,7 +60,7 @@ module PostgreSQL
             Protocol::Frontend::Sync.new)
       description = StatementDescription.new
       read_until_ready { description.add(it) }
-      description.statement(name:, session: self)
+      description.statement(name:, session: self).tap { @types&.look_up(it.fields.map(&:type_oid)) }
     end
 
     # See Connection#query. sql can also be a PreparedStatement.
@@ -70,10 +72,13 @@ module PostgreSQL
         pipeline.query(sql, *params)
         write(*pipeline.messages, Protocol::Frontend::Sync.new)
       end
-      read_response
+      decoded(read_response)
     end
 
     private
+
+    # result with its values decoded, when decoding types.
+    def decoded(result) = @types && result ? @types.decode(result) : result
 
     def encoding = @channel.encoding
 
@@ -100,7 +105,7 @@ module PostgreSQL
     # however it ends, even by an error or the block leaving early, so the
     # connection's ready for more.
     def fetch(batch_size, &)
-      Portal.new(@channel, batch_size:, encoding:).each_row(&)
+      Portal.new(@channel, batch_size:, encoding:, types: @types).each_row(&)
     ensure
       sync unless @channel.closed?
     end

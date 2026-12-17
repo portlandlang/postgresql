@@ -34,6 +34,10 @@ Gem::Specification.new do |spec|
   spec.executables   = spec.files.grep(%r{\Aexe/}) { |f| File.basename(f) }
   spec.require_paths = ['lib']
 
+  # BigDecimal, for decoding numeric values. A bundled gem, not a default one,
+  # since Ruby 3.4.
+  spec.add_dependency 'bigdecimal', '~> 4.1', '>= 4.1.4'
+
   # SASLprep (RFC 4013) for SCRAM passwords that aren't ASCII.
   spec.add_dependency 'net-imap', '~> 0.6', '>= 0.6.9'
 
