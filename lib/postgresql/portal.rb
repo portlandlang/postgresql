@@ -51,7 +51,7 @@ module PostgreSQL
 
     def describe(fields)
       @fields = fields
-      @row_decoder = RowDecoder.new(fields, @types) if @types
+      @row_decoder = RowDecoder.new(fields, @types, encoding: @encoding) if @types
     end
 
     # Text-format values are in the client encoding; binary-format values

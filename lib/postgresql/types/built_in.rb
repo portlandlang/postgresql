@@ -48,10 +48,23 @@ module PostgreSQL
         3807 => 3802
       }.freeze
 
+      # The built-in types that need decoding only in binary, by OID, and
+      # their names: in text, they're Strings as they are.
+      BINARY_ONLY = {
+        18 => 'char',
+        19 => 'name',
+        25 => 'text',
+        1042 => 'bpchar',
+        1043 => 'varchar',
+        2950 => 'uuid'
+      }.freeze
+
       # The decoder for each of the types above, by name.
       DECODERS = {
         'bool' => Boolean,
+        'bpchar' => Text,
         'bytea' => Bytea,
+        'char' => Text,
         'date' => Date,
         'float4' => Float,
         'float8' => Float,
@@ -59,11 +72,15 @@ module PostgreSQL
         'int4' => Integer,
         'int8' => Integer,
         'json' => JSON,
-        'jsonb' => JSON,
+        'jsonb' => Jsonb,
+        'name' => Text,
         'numeric' => Numeric,
-        'oid' => Integer,
+        'oid' => Oid,
+        'text' => Text,
         'timestamp' => Timestamp,
-        'timestamptz' => Timestamp
+        'timestamptz' => TimestampWithTimeZone,
+        'uuid' => Uuid,
+        'varchar' => Text
       }.freeze
 
       # OIDs from here up are for objects made after initdb, PostgreSQL's

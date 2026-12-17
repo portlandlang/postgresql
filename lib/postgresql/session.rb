@@ -78,7 +78,7 @@ module PostgreSQL
     private
 
     # result with its values decoded, when decoding types.
-    def decoded(result) = @types && result ? @types.decode(result) : result
+    def decoded(result) = @types && result ? @types.decode(result, encoding:) : result
 
     def encoding = @channel.encoding
 

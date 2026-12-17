@@ -2,11 +2,15 @@
 
 module PostgreSQL
   # Decodes rows of one result, with each column's decoder from a
-  # TypeRegistry, chosen once. Binary-format columns, and NULLs, are left
-  # as they are.
+  # TypeRegistry, chosen once, for the column's format. NULLs, and values
+  # with no decoder, are left as they are.
   class RowDecoder
-    def initialize(fields, types)
-      @decoders = fields.map { it.format == :text ? types.decoder(it.type_oid) : nil }
+    # encoding is the client encoding, which binary values with a decoder
+    # are put in first, for those of text types.
+    def initialize(fields, types, encoding:)
+      @encoding = encoding
+      @binary = fields.map { it.format == :binary }
+      @decoders = fields.map { it.format == :binary ? types.binary_decoder(it.type_oid) : types.decoder(it.type_oid) }
       @columns = @decoders.each_index.select { @decoders[it] }
     end
 
@@ -17,7 +21,7 @@ module PostgreSQL
       decoded = values.dup
       @columns.each do |index|
         value = decoded[index]
-        decoded[index] = @decoders[index].decode(value) unless value.nil?
+        decoded[index] = decode_value(index, value) unless value.nil?
       end
       decoded
     end
@@ -27,6 +31,14 @@ module PostgreSQL
       return result if @columns.empty?
 
       Result.new(fields: result.fields, rows: result.rows.map { decode(it) }, command_tag: result.command_tag)
+    end
+
+    private
+
+    def decode_value(index, value)
+      return @decoders[index].decode(value) unless @binary[index]
+
+      @decoders[index].decode_binary(value.force_encoding(@encoding))
     end
   end
 end

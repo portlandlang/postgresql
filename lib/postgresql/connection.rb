@@ -24,6 +24,12 @@ module PostgreSQL
     # jsonb with JSON.parse; and arrays as Arrays. A domain decodes as its
     # base type. Other types, like text and enums, stay Strings. See
     # TypeRegistry.
+    #
+    # Binary results (see #query's result_format) decode to the same values,
+    # with text types and enums in the client encoding and uuid as its usual
+    # text. Other types stay binary Strings. Infinite dates and timestamps
+    # stay Strings, as in text; finite ones decode however old or far off,
+    # and timestamptz is in local time, as in pg.
     def initialize(url = nil, decode_types: false, **)
       @settings = ConnectionSettings.new(url:, **)
       @decode_types = decode_types
