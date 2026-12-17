@@ -8,9 +8,15 @@ module PostgreSQL
       #
       # values are Strings, sent as their bytes, or nil for NULL.
       # parameter_formats and result_formats are :text or :binary: none means
-      # all text, one applies to all, or one each.
+      # all text, one applies to all, or one each. Others raise
+      # ArgumentError.
       Bind = Data.define(:portal, :statement, :parameter_formats, :values, :result_formats) do
-        def initialize(values:, portal: '', statement: '', parameter_formats: [], result_formats: []) = super
+        def initialize(values:, portal: '', statement: '', parameter_formats: [], result_formats: [])
+          unknown = (parameter_formats + result_formats).find { !FORMAT_CODES.key?(it) }
+          raise ArgumentError, "format must be :text or :binary, not #{unknown.inspect}" if unknown
+
+          super
+        end
 
         def encode
           writer = Writer.new.cstring(portal).cstring(statement)

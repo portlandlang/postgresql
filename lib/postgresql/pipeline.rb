@@ -14,21 +14,17 @@ module PostgreSQL
     end
 
     # Adds a query: sql, one statement with $1, $2, … for params, or a
-    # PreparedStatement to run with them.
-    def query(sql, *params)
-      statement = sql.is_a?(PreparedStatement) ? sql.name : parse(sql)
-      @messages.push(Protocol::Frontend::Bind.new(statement:, values: @outgoing.parameters(params)),
-                     Protocol::Frontend::Describe.new(target: :portal),
-                     Protocol::Frontend::Execute.new)
+    # PreparedStatement to run with them. result_format is :text, or
+    # :binary for the server's binary format; anything else raises
+    # ArgumentError, before anything's added.
+    def query(sql, *params, result_format: :text)
+      prepared = sql.is_a?(PreparedStatement)
+      bind = Protocol::Frontend::Bind.new(statement: prepared ? sql.name : '',
+                                          values: @outgoing.parameters(params),
+                                          result_formats: [result_format])
+      @messages.push(Protocol::Frontend::Parse.new(sql: @outgoing.convert(sql))) unless prepared
+      @messages.push(bind, Protocol::Frontend::Describe.new(target: :portal), Protocol::Frontend::Execute.new)
       nil
-    end
-
-    private
-
-    # Adds a Parse for sql as the unnamed statement, and returns its name.
-    def parse(sql)
-      @messages.push(Protocol::Frontend::Parse.new(sql: @outgoing.convert(sql)))
-      ''
     end
   end
 end
