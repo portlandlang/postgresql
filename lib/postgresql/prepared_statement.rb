@@ -26,13 +26,13 @@ module PostgreSQL
     def columns = fields.map(&:name)
 
     # Runs it with params, like Connection#each_row.
-    def each_row(*params, batch_size: 1000, &)
-      return enum_for(:each_row, *params, batch_size:) unless block_given?
+    def each_row(*params, batch_size: 1000, result_format: :text, &)
+      return enum_for(:each_row, *params, batch_size:, result_format:) unless block_given?
 
-      @session.each_row(params, batch_size:, statement: name, &)
+      @session.each_row(params, batch_size:, result_format:, statement: name, &)
     end
 
     # Runs it with params, like Connection#query, and returns a Result.
-    def query(*params) = @session.query(self, params)
+    def query(*params, result_format: :text) = @session.query(self, params, result_format:)
   end
 end

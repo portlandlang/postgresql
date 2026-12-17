@@ -30,13 +30,13 @@ module PostgreSQL
 
     # See Connection#each_row. Runs sql, or the prepared statement named
     # statement if there's no sql.
-    def each_row(params, batch_size:, sql: nil, statement: '', &)
+    def each_row(params, batch_size:, result_format: :text, sql: nil, statement: '', &)
       raise ArgumentError, "batch_size must be 1 or more, not #{batch_size}" unless batch_size.positive?
 
+      values = outgoing.parameters(params)
+      bind = Protocol::Frontend::Bind.new(statement:, values:, result_formats: [result_format])
       parse = Protocol::Frontend::Parse.new(sql: outgoing.convert(sql)) if sql
-      write(*parse,
-            Protocol::Frontend::Bind.new(statement:, values: outgoing.parameters(params)),
-            Protocol::Frontend::Describe.new(target: :portal))
+      write(*parse, bind, Protocol::Frontend::Describe.new(target: :portal))
       fetch(batch_size, &)
     end
 
@@ -64,12 +64,12 @@ module PostgreSQL
     end
 
     # See Connection#query. sql can also be a PreparedStatement.
-    def query(sql, params)
-      if params.empty? && sql.is_a?(String)
+    def query(sql, params, result_format: :text)
+      if params.empty? && sql.is_a?(String) && result_format == :text
         write(Protocol::Frontend::Query.new(sql: outgoing.convert(sql)))
       else
         pipeline = Pipeline.new(outgoing)
-        pipeline.query(sql, *params)
+        pipeline.query(sql, *params, result_format:)
         write(*pipeline.messages, Protocol::Frontend::Sync.new)
       end
       decoded(read_response)

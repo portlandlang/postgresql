@@ -75,11 +75,13 @@ module PostgreSQL
     # With decode_types, sql is prepared first, so the types of its columns
     # can be looked up before its rows come: they can't be while they're
     # coming. That's two more round trips.
-    def each_row(sql, *params, batch_size: 1000, &)
-      return enum_for(:each_row, sql, *params, batch_size:) unless block_given?
-      return each_prepared_row(sql, params, batch_size:, &) if decode_types?
+    #
+    # result_format is as for #query.
+    def each_row(sql, *params, batch_size: 1000, result_format: :text, &)
+      return enum_for(:each_row, sql, *params, batch_size:, result_format:) unless block_given?
+      return each_prepared_row(sql, params, batch_size:, result_format:, &) if decode_types?
 
-      @session.each_row(params, batch_size:, sql:, &)
+      @session.each_row(params, batch_size:, result_format:, sql:, &)
     end
 
     # text with single quotes doubled, to put between single quotes in SQL.
@@ -141,7 +143,12 @@ module PostgreSQL
     # With params, sql is one statement, with $1, $2, … for them. They're
     # sent apart from it, as text, never put into it: nil is NULL, a String
     # goes as it is, and anything else as its to_s.
-    def query(sql, *params) = @session.query(sql, params)
+    #
+    # Values come in the server's text format, unless result_format is
+    # :binary, as with pg's result_format 1. Then they come in its binary
+    # format, as binary Strings, or decoded with decode_types. sql is one
+    # statement then, even without params.
+    def query(sql, *params, result_format: :text) = @session.query(sql, params, result_format:)
 
     # Whether the connection is encrypted with TLS.
     def ssl? = @channel.ssl?
@@ -161,9 +168,9 @@ module PostgreSQL
 
     private
 
-    def each_prepared_row(sql, params, batch_size:, &)
+    def each_prepared_row(sql, params, batch_size:, result_format:, &)
       statement = prepare(sql)
-      statement.each_row(*params, batch_size:, &)
+      statement.each_row(*params, batch_size:, result_format:, &)
     ensure
       statement.close if statement && !closed?
     end
