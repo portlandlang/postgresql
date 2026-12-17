@@ -10,6 +10,7 @@ require_relative 'types/integer'
 require_relative 'types/json'
 require_relative 'types/numeric'
 require_relative 'types/timestamp'
+require_relative 'types/built_in'
 
 module PostgreSQL
   # Decoders for values in the server's text format, each with

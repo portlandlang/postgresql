@@ -15,10 +15,23 @@ module PostgreSQL
 
     # Takes a postgresql:// URL, keyword options (see ConnectionSettings), or
     # both.
-    def initialize(url = nil, **)
+    #
+    # Values are Strings in the server's text format, as in pg, unless
+    # decode_types is true. Then they're decoded by type, with Types:
+    # bool as true or false; int2, int4, int8 and oid as Integer; float4 and
+    # float8 as Float; numeric as BigDecimal; bytea as a binary String; date
+    # as Date; timestamp (as local time) and timestamptz as Time; json and
+    # jsonb with JSON.parse; and arrays as Arrays. A domain decodes as its
+    # base type. Other types, like text and enums, stay Strings. See
+    # TypeRegistry.
+    def initialize(url = nil, decode_types: false, **)
       @settings = ConnectionSettings.new(url:, **)
+      @decode_types = decode_types
       connect
     end
+
+    # Whether values are decoded by type. See #initialize.
+    def decode_types? = @decode_types
 
     # Asks the server to cancel the query this connection is running, if
     # any, from another thread or fiber. It goes on a new connection, so
@@ -58,8 +71,13 @@ module PostgreSQL
     # it's fetched, batch_size rows at a time, so all of them needn't fit in
     # memory. Without a block, returns an Enumerator. Leaving the block
     # early is fine.
+    #
+    # With decode_types, sql is prepared first, so the types of its columns
+    # can be looked up before its rows come: they can't be while they're
+    # coming. That's two more round trips.
     def each_row(sql, *params, batch_size: 1000, &)
       return enum_for(:each_row, sql, *params, batch_size:) unless block_given?
+      return each_prepared_row(sql, params, batch_size:, &) if decode_types?
 
       @session.each_row(params, batch_size:, sql:, &)
     end
@@ -143,6 +161,13 @@ module PostgreSQL
 
     private
 
+    def each_prepared_row(sql, params, batch_size:, &)
+      statement = prepare(sql)
+      statement.each_row(*params, batch_size:, &)
+    ensure
+      statement.close if statement && !closed?
+    end
+
     # Quoting for the client encoding and standard_conforming_strings as
     # they are now.
     def quoting
@@ -157,7 +182,7 @@ module PostgreSQL
       @channel = connector.channel
       @backend_key_data = connector.backend_key_data
       @protocol_version = connector.protocol_version
-      @session = Session.new(@channel, transaction_status: connector.transaction_status)
+      @session = Session.new(@channel, transaction_status: connector.transaction_status, decode_types: @decode_types)
     end
   end
 end
