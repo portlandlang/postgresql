@@ -44,4 +44,4 @@
   - Each column's decoder is chosen once per result. `bigdecimal`, `date` and `json` are only loaded when one of their types is decoded.
   - With `decode_types`, `Connection#each_row` prepares its SQL first, so it can look up types before the rows arrive.
 - Depend on `bigdecimal`, for decoding `numeric` values. It's a bundled gem, not a default one, so apps wouldn't otherwise have it.
-- Add `script/benchmark`, which compares this gem with `pg` on a throwaway server: connecting (plain, with SCRAM, with TLS), simple, parameterized and prepared queries, and a large result.
+- Add `script/benchmark`, which compares this gem with `pg` on a throwaway server: connecting (plain, with SCRAM, with TLS), simple, parameterized and prepared queries, a large result, and decoding by type.
